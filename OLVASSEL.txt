@@ -1,0 +1,142 @@
+ytletöltő v-003 – YouTube-letöltő kezelőfelülettel
+==================================================
+
+MI EZ?
+------
+Egy kis program, amely a böngésződben nyit egy egyszerű felületet, és azon
+keresztül tölt le YouTube-videókat a gépedre. A tényleges letöltést a yt-dlp
+nevű, szabad szoftver végzi; ez a program csak kényelmesen kezelhetővé teszi.
+
+Mire képes:
+  - egy videó, egy lejátszási lista vagy egy egész csatorna letöltése
+    (link vagy @csatornanév alapján),
+  - csatornánál: csak a legutóbbi N videó, vagy csak egy adott dátum óta,
+    választhatóan videók / Shortsok / élő adások,
+  - videó (mp4, mkv) vagy csak hang (mp3, m4a, opus, flac), minőség 480p-től 4K-ig,
+  - felirat beágyazása (magyar, angol), borítókép és adatok a fájlba,
+    szponzorrészek kivágása, ékezet nélküli fájlnevek,
+  - amit már letöltöttél, azt kihagyja, így egy csatorna rendszeresen
+    újrafuttatható: mindig csak az új videók jönnek le,
+  - látszik a haladás, a kész fájlok listája, a fájlok onnan törölhetők,
+  - megjegyzi a beállításaidat és az utolsó 15 linket.
+
+KÉT VÁLTOZATBAN LÉTEZIK
+-----------------------
+  ytletolto_v-003_windows-hordozhato.zip  (kb. 250 MB)
+      64 bites Windows 10/11-re. SEMMIT NEM KELL TELEPÍTENI: benne van a Python
+      (a "python" mappában), a yt-dlp, az ffmpeg és a deno (az "eszkozok" mappában).
+      Kicsomagolod bárhova (pendrive-ra is), és dupla kattintás az indit.bat fájlra.
+      Ha ezt kaptad, a következő "MI KELL HOZZÁ?" részt átugorhatod.
+  ytletolto_v-003_linux-hordozhato.zip  (kb. 200 MB)
+      64 bites Linuxra (bármely mai disztribúció). A python3 szinte minden Linuxon
+      megvan; a yt-dlp, az ffmpeg és a deno Linux-változata benne van az "eszkozok"
+      mappában, telepíteni nem kell. Kicsomagolás után dupla kattintás az indit.sh
+      fájlra (vagy terminálból ./indit.sh).
+  ytletolto_v-003.zip  (kb. 100 kB)
+      Bármely rendszerre (Linux, Mac, Windows), de a Pythont és az eszközöket
+      neked kell telepítened vagy mellé tenned, lásd lent.
+  A Windows- és a Linux-csomag egy mappába is kicsomagolható (pl. pendrive-ra):
+  a program mindig a saját rendszerének való eszközt választja.
+
+MI KELL HOZZÁ?
+--------------
+  1. Python 3 (3.9 vagy újabb)      https://www.python.org/downloads/
+     Windowson a telepítőben pipáld be az "Add python.exe to PATH" lehetőséget.
+  2. yt-dlp                          https://github.com/yt-dlp/yt-dlp/releases
+  3. ffmpeg                          https://ffmpeg.org/download.html
+  4. deno (a YouTube-hoz kell)       https://deno.com/
+
+Két lehetőség:
+  a) Telepíted őket a gépre a szokásos módon.
+     Arch/Omarchy Linux:  sudo pacman -S python yt-dlp ffmpeg deno
+     Ubuntu/Debian:       sudo apt install python3 ffmpeg   (yt-dlp-t és denót a fenti oldalakról)
+     Windows:             a fenti oldalakról, vagy  winget install yt-dlp ffmpeg DenoLand.Deno
+  b) Hordozható mód: a letöltött yt-dlp(.exe), ffmpeg(.exe) és deno(.exe) fájlokat
+     bemásolod ebbe a mappába vagy az "eszkozok" nevű almappába. Ekkor a program
+     ezeket használja, és az egész mappa pendrive-ról is fut. Csak a Python kell a gépre.
+
+A felület fejlécében látszik, mit talált meg a program. Ami pirosan hiányzik,
+az nélkül nem fog menni.
+
+HOGYAN INDÍTOM?
+---------------
+  Windows:   dupla kattintás az  indit.bat  fájlra.
+             Ha nincs Python a gépen, a fekete ablak ezt kiírja és nyitva marad.
+  Linux/Mac: dupla kattintás az  indit.sh  fájlra (ha a fájlkezelő rákérdez: Futtatás),
+             vagy az  ytletolto.desktop  fájlra, vagy terminálból:  ./indit.sh
+             Ha a fájlkezelő csak megnyitja szövegként: jobb klikk > Tulajdonságok >
+             "Futtatás programként" pipa, vagy terminálban:  chmod +x indit.sh
+
+Ekkor magától megnyílik a böngésző a http://127.0.0.1:8765 címen. Ha nem nyílna meg,
+írd be ezt a címet kézzel. (Ha a 8765-ös port foglalt, a program a következőt
+választja, és a fekete ablakban kiírja a pontos címet.) A program addig fut, amíg
+a terminálablak (Windowson a fekete ablak) nyitva van; bezárásával leáll.
+
+HOGYAN HASZNÁLOM?
+-----------------
+  1. Írd be a linket (vagy @csatornanév).
+  2. Állítsd be, mennyit, milyen formátumban és minőségben.
+  3. Letöltés indítása. A jobb oldalon látod a haladást és a kész fájlokat.
+     Vagy előbb "Csak listázás": ekkor a talált videók egy harmadik oszlopban
+     jelennek meg jelölőnégyzettel (cím, hossz, nézettség). Ami már megvan,
+     az "megvan" jelölést kap és alapból nincs kipipálva. Van "Mind kijelöl",
+     "Csak ami még nincs meg" és "Egyik sem"; a végén "Kijelöltek letöltése".
+     A kijelöltekre a "Mennyit" szűrő már nem vonatkozik, pont azok jönnek le.
+
+Hova kerülnek a fájlok: a felület alján kiírt mappába, csatornánként almappába.
+A "Másik mappa" gombbal átállítható, ott új mappa is létrehozható.
+A "Fájlnév és mappa" menü "Lejátszási lista" választásával a csatorna lejátszási
+listái almappák lesznek (csatorna / lista neve / dátum - cím); a listán kívüli
+videók a csatorna mappájába kerülnek, ami több listán is rajta van, az első listába.
+
+FRISSÍTÉS, HA A YOUTUBE VÁLTOZIK
+--------------------------------
+A YouTube gyakran cseréli a lejátszóját, ilyenkor a régi yt-dlp nem tudja feloldani
+a videókat. Ezért a program induláskor a háttérben megnézi, van-e újabb yt-dlp:
+  - ha van, a fejlécben látod ("yt-dlp X → Y elérhető") egy "Frissítés" gombbal;
+  - a program mellé tett (hordozható) yt-dlp-t a gomb egy kattintással frissíti;
+  - csomagkezelővel telepítettnél kiírja a parancsot (pl. sudo pacman -Syu yt-dlp);
+  - ha letöltés közben a lejátszó védelme miatt hibázik, sárga szalagban szól,
+    hogy frissíts, és utána indítsd újra a letöltést.
+Internet nélkül az ellenőrzés csendben kimarad, a program ettől még működik.
+A felületen a Súgó gomb ugyanezt röviden elmondja.
+
+TERMINÁLBÓL, FELÜLET NÉLKÜL (haladóknak)
+----------------------------------------
+  python3 ytletolto_v-003.py "https://www.youtube.com/watch?v=..."
+  python3 ytletolto_v-003.py @csatornanev --utolso 10 --formatum mp3
+  python3 ytletolto_v-003.py --help        (minden kapcsoló)
+Ez ütemezett (pl. heti) letöltéshez jó.
+
+MÁS GÉPRŐL ELÉRHETŐ SZERVERKÉNT (haladóknak)
+--------------------------------------------
+  YTL_JELSZO="hosszu-jelszo" python3 ytletolto_v-003.py --host 0.0.0.0 --port 8080 --mappa /ahova/mentse
+Jelszó nélkül külső címen nem indul el. Ilyenkor a mappa csak a kapcsolóval állítható.
+
+GYAKORI GONDOK
+--------------
+  - "A yt-dlp nincs telepítve": lásd fent, telepítsd vagy tedd a program mellé.
+  - A letöltés hibával leáll, pedig minden megvan: frissítsd a yt-dlp-t
+    (a fejléc "Frissítés" gombja, vagy a sárga szalagban kiírt parancs).
+  - Nem nyílik meg a böngésző: írd be kézzel a http://127.0.0.1:8765 címet.
+  - A fekete ablak egy villanásra megjelenik és eltűnik (Windows): nagy valószínűséggel
+    nincs Python a gépen. Indítsd az indit.bat-ot, az most kiírja, mi hiányzik.
+  - A port foglalt: a program magától a következő portot próbálja (8766, 8767, …).
+
+FÁJLOK A MAPPÁBAN
+-----------------
+  ytletolto_v-003.py     a program
+  ytletolto_v-003.html   a felület (a program szolgálja ki, ne nyisd meg külön)
+  indit.bat              indító Windowsra (dupla kattintás)
+  indit.sh               indító Linuxra/Macre (dupla kattintás vagy ./indit.sh)
+  ytletolto.desktop      Linuxos alkalmazásindító-bejegyzés (dupla kattintásra is indul)
+  python/                (csak a hordozható Windows-csomagban) a Python maga
+  eszkozok/              (csak a hordozható csomagokban) Windows: yt-dlp.exe, ffmpeg.exe,
+                         ffprobe.exe, deno.exe; Linux: yt-dlp_linux, ffmpeg, ffprobe, deno.
+                         Frissítéshez elég a fájlt kicserélni.
+  OLVASSEL.txt           ez a leírás
+  ytletolto.json         a beállításaid (első indításkor jön létre)
+  naplo/                 a fejlesztés jegyzetei verziónként
+
+Csak saját használatra, olyan tartalomhoz, amelynek letöltésére jogosult vagy.
+Készítette: Claude (Anthropic), 2026-12-04.

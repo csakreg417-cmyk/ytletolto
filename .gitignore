@@ -1,0 +1,7 @@
+# A hordozható csomagok részei nem kerülnek a tárolóba, csak a kiadásokhoz csatolt zipekbe.
+python/
+eszkozok/
+# Futás közben keletkező fájlok
+ytletolto.json
+__pycache__/
+.claude/

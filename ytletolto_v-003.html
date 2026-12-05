@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ytletöltő</title>
+<!-- ytletöltő v-003 kezelőfelület – a ytletolto_v-003.py szolgálja ki. Claude (Anthropic), 2026-12-04 -->
+<style>
+:root {
+  --lap: #E4E8F1;
+  --tinta: #161B4D;
+  --halvany: #555C8C;
+  --kek: #2330D4;
+  --kek-sotet: #18229C;
+  --sarga: #FFD12E;
+  --piros: #C01A36;
+  --vonal: #AEB6CC;
+  --mezo: #FFFFFF;
+  --betu: "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", system-ui, sans-serif;
+  --gep: "CaskaydiaMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--lap);
+  color: var(--tinta);
+  font: 400 1rem/1.5 var(--betu);
+}
+[hidden] { display: none !important; }
+.keret { max-width: 74rem; margin: 0 auto; padding: 0 1.25rem 4rem; }
+
+/* ── fejléc ── */
+.fej {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem;
+  padding: 1.25rem 0 1rem; border-bottom: 2px solid var(--tinta);
+}
+.fej h1 { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -.03em; }
+.jelzok { display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; margin: 0 0 0 auto; padding: 0; list-style: none; font-size: .875rem; color: var(--halvany); }
+.jelzok li::before {
+  content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .4rem;
+  background: var(--kek); border-radius: 50%;
+}
+.jelzok li.hianyzik { color: var(--piros); font-weight: 600; }
+.jelzok li.frissites { color: var(--kek); font-weight: 600; }
+.jelzok li .szoveggomb { margin-left: .4rem; }
+.segit { font-weight: 400; font-size: .8rem; color: var(--halvany); line-height: 1.4; }
+.szalag {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 1rem 0 0;
+  padding: .8rem 1rem; font-size: .925rem; background: #FFF4D6; border: 1.5px solid #E0B84A; border-radius: 8px;
+}
+.szalag code { font-family: var(--gep); font-size: .9em; background: #fff; padding: .2em .5em; border-radius: 4px; user-select: all; }
+.jelzok li.hianyzik::before { background: var(--piros); border-radius: 0; }
+.szoveggomb {
+  border: 0; background: none; padding: 0; color: var(--kek); font: inherit; font-size: .875rem;
+  text-decoration: underline; text-underline-offset: .2em; cursor: pointer;
+}
+
+/* ── elrendezés ── */
+.app { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 3rem; margin-top: 2.25rem; align-items: start; }
+.oldal { position: sticky; top: 1.25rem; display: grid; gap: 2rem; }
+/* harmadik oszlop: a listázás találatai */
+.app.harom { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, .9fr); gap: 2.25rem; }
+.keret:has(.app.harom) { max-width: 96rem; }
+.talalt h2 { margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; }
+.talalt h2 small { font-weight: 600; color: var(--halvany); font-size: .85rem; margin-left: .4rem; }
+.t-muvelet { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: .6rem 0 .4rem; font-size: .9rem; }
+.t-muvelet label { display: flex; gap: .45rem; align-items: center; font-weight: 600; cursor: pointer; }
+.talalt ul { list-style: none; margin: 0; padding: 0; max-height: min(34rem, 60vh); overflow: auto; border-top: 1px solid var(--vonal); }
+.talalt li { border-bottom: 1px solid var(--vonal); }
+.talalt li label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3rem .7rem; align-items: start; padding: .6rem .2rem; cursor: pointer; }
+.talalt li label:hover { background: #EEF0F7; }
+.talalt li input { margin-top: .25rem; width: 1.05rem; height: 1.05rem; accent-color: var(--kek); }
+.t-cim { font-weight: 600; overflow-wrap: anywhere; }
+.t-adat { grid-column: 2; font-size: .82rem; color: var(--halvany); }
+.t-megvan { color: var(--kek); font-weight: 700; }
+.talalt li.megvan .t-cim { color: var(--halvany); font-weight: 500; }
+.t-lab { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; margin-top: 1rem; }
+.t-ures { margin: 0; padding: .75rem .2rem; color: var(--halvany); font-size: .925rem; }
+
+/* ── űrlap ── */
+.cel-cimke { display: block; font-size: clamp(1.9rem, 4.2vw, 2.9rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.05; margin-bottom: .9rem; }
+.cel-mezo {
+  width: 100%; height: 3.6rem; padding: 0 1rem;
+  font: 500 1.1rem var(--betu); color: var(--tinta);
+  background: var(--mezo); border: 3px solid var(--tinta); border-radius: 8px;
+}
+.cel-mezo::placeholder { color: #8088B0; }
+.jelzes { min-height: 1.5rem; margin: .5rem 0 0; font-size: .925rem; color: var(--halvany); }
+
+.racs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 1.25rem; margin-top: 1.5rem; }
+.mezo { display: grid; gap: .3rem; font-size: .925rem; font-weight: 600; }
+.mezo select, .mezo input {
+  width: 100%; height: 2.9rem; padding: 0 .8rem;
+  font: 400 1rem var(--betu); color: var(--tinta);
+  background-color: var(--mezo); border: 1.5px solid var(--tinta); border-radius: 6px;
+}
+.mezo select {
+  appearance: none; -webkit-appearance: none; padding-right: 2.4rem; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23161B4D' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .85rem center; background-size: .75rem;
+}
+.mezo select:disabled, .mezo input:disabled { background-color: transparent; border-color: var(--vonal); color: var(--halvany); cursor: not-allowed; opacity: 1; }
+.mezo.kikapcsolt { color: var(--halvany); }
+
+.kapcsolok { border: 0; margin: 1.6rem 0 0; padding: 1.1rem 0 0; border-top: 1px solid var(--vonal); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1.25rem; }
+.kapcsolok label { display: flex; align-items: flex-start; gap: .6rem; cursor: pointer; }
+.kapcsolok input { width: 1.2rem; height: 1.2rem; margin: .15rem 0 0; accent-color: var(--kek); flex: none; }
+
+.parancs { margin-top: 1.5rem; font-size: .925rem; }
+.parancs summary { cursor: pointer; color: var(--halvany); font-weight: 600; }
+.parancs pre {
+  margin: .6rem 0 0; padding: .9rem 1rem; white-space: pre-wrap; word-break: break-all;
+  font: .8125rem/1.55 var(--gep); background: #D5DAE8; border-radius: 6px;
+}
+
+.hiba { margin: 1rem 0 0; color: var(--piros); font-weight: 600; }
+.hiba:empty { display: none; }
+
+.gombok { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+.gomb {
+  height: 3.2rem; padding: 0 1.5rem; font: 700 1.05rem var(--betu); cursor: pointer;
+  border-radius: 8px; border: 2px solid var(--kek); background: var(--kek); color: #fff;
+}
+.gomb:hover { background: var(--kek-sotet); border-color: var(--kek-sotet); }
+.gomb.masodik { background: transparent; color: var(--kek); }
+.gomb.masodik:hover { background: #D5DAE8; }
+.gomb:disabled { background: transparent; border-color: var(--vonal); color: var(--halvany); cursor: not-allowed; }
+.mappa { margin: 1rem 0 0; font-size: .875rem; color: var(--halvany); overflow-wrap: anywhere; }
+
+:focus-visible { outline: 3px solid var(--kek); outline-offset: 2px; }
+
+/* ── monitor: az oldal egyetlen hangos eleme ── */
+.monitor {
+  background: var(--kek); color: #fff; border-radius: 18px; padding: 1.4rem 1.5rem 1.5rem;
+}
+.monitor :focus-visible { outline-color: var(--sarga); }
+.m-fej { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.05rem; }
+.m-pont { width: .8rem; height: .8rem; border-radius: 50%; background: rgba(255,255,255,.35); flex: none; }
+.monitor.fut .m-pont { background: var(--sarga); animation: villog 1.1s steps(2, start) infinite; }
+@keyframes villog { to { visibility: hidden; } }
+.m-szam {
+  margin: .5rem 0 .6rem; font-size: clamp(3.6rem, 9vw, 5.6rem); font-weight: 800; line-height: 1;
+  letter-spacing: -.05em; font-variant-numeric: tabular-nums;
+}
+.m-szam.halk { opacity: .35; }
+.m-szam small { font-size: 1.1rem; font-weight: 600; letter-spacing: 0; margin-left: .5rem; opacity: .85; }
+.m-sav { position: relative; height: 1.3rem; background: rgba(0,0,30,.35); border-radius: 3px; overflow: hidden; }
+.m-sav div { height: 100%; width: 0; background: var(--sarga); transition: width .4s linear; }
+.m-sav::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 11px, var(--kek) 11px 14px); }
+.m-fajl { margin-top: .9rem; min-height: 1.5rem; font-weight: 600; overflow-wrap: anywhere; }
+.m-adat { display: flex; gap: 1.5rem; min-height: 1.4rem; font-size: .925rem; opacity: .9; font-variant-numeric: tabular-nums; }
+.m-naplo {
+  margin: 1rem 0 0; padding: .8rem .9rem; height: 13rem; overflow: auto;
+  font: .78rem/1.6 var(--gep); background: rgba(0,0,30,.35); border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.m-naplo div.hibasor { color: var(--sarga); font-weight: 700; }
+.m-naplo div.figy { opacity: .7; }
+.m-naplo:empty::before { content: "Itt fogod látni, mi történik."; opacity: .7; font-family: var(--betu); font-size: .9rem; }
+.m-allj {
+  margin-top: 1rem; height: 2.8rem; padding: 0 1.25rem; font: 700 1rem var(--betu); cursor: pointer;
+  background: transparent; color: #fff; border: 2px solid #fff; border-radius: 8px;
+}
+.m-allj:hover { background: #fff; color: var(--kek); }
+
+/* ── fájlok ── */
+.fajlok h2 { margin: 0 0 .5rem; font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; }
+.fajlok ul { list-style: none; margin: 0; padding: 0; max-height: 26rem; overflow: auto; }
+.fajlok li { padding: .75rem 0; border-top: 1px solid var(--vonal); }
+.f-nev { font-weight: 600; overflow-wrap: anywhere; }
+.f-adat { font-size: .85rem; color: var(--halvany); overflow-wrap: anywhere; }
+.f-muvelet { display: flex; gap: 1.25rem; margin-top: .25rem; font-size: .9rem; }
+.f-muvelet a { color: var(--kek); text-underline-offset: .2em; }
+.f-muvelet .torol { color: var(--piros); }
+.ures { margin: 0; padding: .75rem 0; border-top: 1px solid var(--vonal); color: var(--halvany); font-size: .925rem; }
+
+/* ── belépés, üzenet ── */
+.kozep { max-width: 26rem; margin: 4rem auto 0; }
+.kozep h2 { margin: 0 0 1rem; font-size: 1.9rem; font-weight: 800; letter-spacing: -.03em; }
+.kozep .gomb { margin-top: 1rem; }
+.kozep code { font-family: var(--gep); font-size: .9em; background: #D5DAE8; padding: .15em .4em; border-radius: 4px; }
+
+/* ── mappaválasztó ── */
+.ablak {
+  width: min(34rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 1.5rem;
+  background: var(--lap); color: var(--tinta); border: 3px solid var(--tinta); border-radius: 12px;
+}
+.ablak::backdrop { background: rgba(22, 27, 77, .55); }
+.ablak.sugo { width: min(40rem, calc(100vw - 2rem)); overflow: auto; font-size: .95rem; line-height: 1.5; }
+.ablak.sugo h3 { margin: 1.1rem 0 .4rem; font-size: 1.05rem; }
+.ablak.sugo p, .ablak.sugo ol, .ablak.sugo ul { margin: 0 0 .6rem; }
+.ablak.sugo ol, .ablak.sugo ul { padding-left: 1.3rem; }
+.ablak.sugo li { margin-bottom: .35rem; }
+.ablak.sugo code { font-family: var(--gep); font-size: .9em; background: #D5DAE8; padding: .1em .35em; border-radius: 4px; }
+.ablak h2 { margin: 0 0 1rem; font-size: 1.6rem; font-weight: 800; letter-spacing: -.03em; }
+.ablak-ut { display: flex; gap: .5rem; }
+.ablak-ut input {
+  flex: 1; min-width: 0; height: 2.9rem; padding: 0 .8rem; font: 400 1rem var(--betu); color: var(--tinta);
+  background: var(--mezo); border: 1.5px solid var(--tinta); border-radius: 6px;
+}
+.ablak-lista {
+  list-style: none; margin: .9rem 0 0; padding: 0; height: min(18rem, 40vh); overflow: auto;
+  background: var(--mezo); border: 1.5px solid var(--tinta); border-radius: 6px;
+}
+.ablak-lista button {
+  display: block; width: 100%; padding: .6rem .8rem; text-align: left; cursor: pointer;
+  border: 0; border-bottom: 1px solid var(--vonal); background: none; color: inherit; font: inherit;
+  overflow-wrap: anywhere;
+}
+.ablak-lista button:hover { background: #D5DAE8; }
+.ablak-lista button:focus-visible { outline-offset: -3px; }
+.ablak-lista .fel { font-weight: 600; color: var(--kek); }
+.ablak-lista .nincs { padding: .6rem .8rem; color: var(--halvany); }
+.ablak-gombok { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-top: 1.1rem; }
+.gomb.kicsi { height: 2.9rem; padding: 0 1rem; font-size: 1rem; }
+.ablak-uj { margin-top: .6rem; align-items: center; }
+.ablak-uj .szoveggomb { margin-left: .25rem; }
+.mappa .szoveggomb { margin-left: .5rem; }
+
+@media (max-width: 54rem) {
+  .app, .app.harom { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; margin-top: 1.5rem; }
+  .talalt { order: -1; }   /* mobilon a lista a beállítások fölé kerül, hogy ne kelljen görgetni */
+  .oldal { position: static; }
+  .jelzok { margin-left: 0; width: 100%; }
+}
+@media (max-width: 30rem) {
+  .racs, .kapcsolok { grid-template-columns: minmax(0, 1fr); }
+  .gombok .gomb { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .monitor.fut .m-pont { animation: none; }
+  .m-sav div { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="keret">
+
+  <header class="fej">
+    <h1>ytletöltő</h1>
+    <ul class="jelzok" id="jelzok"></ul>
+    <button class="szoveggomb" id="sugogomb" type="button">Súgó</button>
+    <button class="szoveggomb" id="kilepes" type="button" hidden>Kilépés</button>
+  </header>
+
+  <div class="szalag" id="szalag" hidden role="status">
+    <span id="szalagszoveg"></span>
+    <button class="gomb kicsi" id="szalagfrissit" type="button" hidden>yt-dlp frissítése</button>
+    <code id="szalagparancs" hidden></code>
+    <button class="szoveggomb" id="szalagbezar" type="button">Bezár</button>
+  </div>
+
+  <section class="kozep" id="fajlmod" hidden>
+    <h2>Előbb indítsd el a programot</h2>
+    <p>Ez a felület a Python programmal együtt működik. A terminálban futtasd: <code>python ytletolto_v-003.py</code> (Windowson elég az <code>indit.bat</code>), és magától megnyílik a böngészőben.
+      Részletek az <code>OLVASSEL.txt</code> fájlban.</p>
+  </section>
+
+  <form class="kozep" id="belepes" hidden>
+    <h2>Belépés</h2>
+    <label class="mezo">Jelszó
+      <input type="password" id="jelszo" autocomplete="current-password" required>
+    </label>
+    <p class="hiba" id="belepeshiba" role="alert"></p>
+    <button class="gomb" type="submit">Belépés</button>
+  </form>
+
+  <main class="app" id="app" hidden>
+    <form id="urlap" novalidate>
+      <label class="cel-cimke" for="cel">Mit töltsek le?</label>
+      <input class="cel-mezo" id="cel" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+             placeholder="https://www.youtube.com/@AJChristian_AJC" list="korabbi">
+      <datalist id="korabbi"></datalist>
+      <p class="jelzes" id="celjelzes"></p>
+
+      <div class="racs">
+        <label class="mezo">Mennyit
+          <select id="mennyit">
+            <option value="mind">Mindent</option>
+            <option value="utolso">Csak a legutóbbiakat</option>
+            <option value="datum">Egy dátum óta</option>
+          </select>
+        </label>
+        <label class="mezo" id="darabmezo" hidden>Hány videót
+          <input id="darab" type="number" min="1" max="5000" value="10" inputmode="numeric">
+        </label>
+        <label class="mezo" id="datummezo" hidden>Ettől a naptól
+          <input id="datum" type="date">
+        </label>
+        <label class="mezo" id="tartalommezo">Csatornáról
+          <select id="tartalom">
+            <option value="videok">Videók, Shorts nélkül</option>
+            <option value="shorts">Csak Shorts</option>
+            <option value="elo">Élő adások felvételei</option>
+            <option value="mind">Minden</option>
+          </select>
+        </label>
+        <label class="mezo">Formátum
+          <select id="formatum">
+            <optgroup label="Videó">
+              <option value="mp4">MP4 – mindenhol lejátszható</option>
+              <option value="mkv">MKV – minden hangsáv és felirat belefér</option>
+            </optgroup>
+            <optgroup label="Csak hang">
+              <option value="mp3">MP3</option>
+              <option value="m4a">M4A (AAC)</option>
+              <option value="opus">Opus – kicsi és jó</option>
+              <option value="flac">FLAC – veszteségmentes tároló</option>
+            </optgroup>
+          </select>
+        </label>
+        <label class="mezo" id="minosegmezo">Képminőség
+          <select id="minoseg">
+            <option value="legjobb">A legjobb, ami van</option>
+            <option value="2160">4K (2160p)</option>
+            <option value="1440">1440p</option>
+            <option value="1080" selected>Full HD (1080p)</option>
+            <option value="720">HD (720p)</option>
+            <option value="480">480p – kis fájl</option>
+          </select>
+        </label>
+        <label class="mezo" id="feliratmezo">Felirat
+          <select id="felirat">
+            <option value="nincs">Nem kell</option>
+            <option value="hu,en">Magyar és angol</option>
+            <option value="hu">Csak magyar</option>
+            <option value="en">Csak angol</option>
+          </select>
+        </label>
+        <label class="mezo">Fájlnév és mappa
+          <select id="nevsablon">
+            <option value="csatorna_datum">Csatorna mappa / Dátum - Cím</option>
+            <option value="csatorna">Csatorna mappa / Cím</option>
+            <option value="csatorna_listak">Csatorna mappa / Lejátszási lista / Dátum - Cím</option>
+            <option value="datum">Dátum - Cím, egy mappába</option>
+            <option value="cim">Cím, egy mappába</option>
+          </select>
+          <small class="segit" id="listakjelzes" hidden>A csatorna lejátszási listái almappák lesznek. A listán kívüli videók a csatorna mappájába kerülnek; ami több listán is rajta van, az első listába. A „Csak a legutóbbiak” listánként számít.</small>
+        </label>
+        <label class="mezo" id="sutimezo" hidden>Belépés böngésző-sütivel
+          <select id="suti">
+            <option value="nincs">Nem kell</option>
+            <option value="firefox">Firefox</option>
+            <option value="chromium">Chromium</option>
+            <option value="chrome">Chrome</option>
+            <option value="brave">Brave</option>
+          </select>
+        </label>
+      </div>
+
+      <fieldset class="kapcsolok">
+        <label><input type="checkbox" id="archiv" checked> Ami már megvan, azt kihagyja</label>
+        <label><input type="checkbox" id="beagyaz" checked> Borítókép és adatok a fájlba</label>
+        <label><input type="checkbox" id="szponzor"> Szponzorrészek kivágása</label>
+        <label><input type="checkbox" id="ekezet_nelkul"> Ékezet nélküli fájlnevek</label>
+      </fieldset>
+
+      <details class="parancs">
+        <summary>A futtatott parancs</summary>
+        <pre id="parancs">Adj meg egy linket, és itt megjelenik a parancs.</pre>
+      </details>
+
+      <p class="hiba" id="urlaphiba" role="alert"></p>
+      <div class="gombok">
+        <button class="gomb" id="indit" type="submit">Letöltés indítása</button>
+        <button class="gomb masodik" id="listaz" type="button">Csak listázás</button>
+      </div>
+      <p class="mappa">Mentés ide: <span id="mappa"></span><button class="szoveggomb" id="mappavalt" type="button" hidden>Másik mappa</button></p>
+    </form>
+
+    <aside class="oldal">
+      <section class="monitor" id="monitor" aria-label="Folyamat">
+        <div class="m-fej"><span class="m-pont"></span><span id="mallapot" aria-live="polite">Várakozik</span></div>
+        <div class="m-szam halk" id="mszam">0%</div>
+        <div class="m-sav"><div id="msav"></div></div>
+        <div class="m-fajl" id="mfajl"></div>
+        <div class="m-adat"><span id="msebesseg"></span><span id="mido"></span></div>
+        <div class="m-naplo" id="mnaplo" tabindex="0" aria-label="Napló"></div>
+        <button class="m-allj" id="leallit" type="button" hidden>Leállítás</button>
+      </section>
+
+      <section class="fajlok">
+        <h2>Letöltött fájlok</h2>
+        <p class="ures" id="nincsfajl">Még nincs letöltött fájl. Ami elkészül, itt jelenik meg.</p>
+        <ul id="fajllista"></ul>
+      </section>
+    </aside>
+
+    <section class="talalt" id="talalt" hidden aria-label="Talált videók">
+      <h2>Talált videók<small id="tdb"></small></h2>
+      <div class="t-muvelet">
+        <label><input type="checkbox" id="tmind"> Mind kijelöl</label>
+        <button class="szoveggomb" id="tujak" type="button">Csak ami még nincs meg</button>
+        <button class="szoveggomb" id="tsemmi" type="button">Egyik sem</button>
+      </div>
+      <ul id="tlista"></ul>
+      <p class="t-ures" id="tures" hidden>A listázás nem talált videót.</p>
+      <div class="t-lab">
+        <button class="gomb" id="tletolt" type="button" disabled>Kijelöltek letöltése</button>
+        <button class="szoveggomb" id="tbezar" type="button">Lista elrejtése</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="ablak sugo" id="sugoablak" aria-labelledby="sugocim">
+    <h2 id="sugocim">Hogyan működik?</h2>
+    <p>A ytletöltő egy kezelőfelület a <strong>yt-dlp</strong> letöltőhöz. YouTube-videókat,
+      Shortsokat, élő adásokat és egész csatornákat ment le a gépedre, videóként vagy csak hangként.</p>
+    <h3>Használat</h3>
+    <ol>
+      <li>Írd be a videó, lejátszási lista vagy csatorna <strong>linkjét</strong>, vagy a csatorna nevét
+        így: <code>@csatornanév</code>.</li>
+      <li>Állítsd be, <strong>mennyit</strong> (mindent, a legutóbbi N-et, vagy egy dátum óta),
+        a <strong>formátumot</strong> (mp4, mkv videó; mp3, m4a, opus, flac hang) és a <strong>minőséget</strong>.</li>
+      <li>Kattints a <strong>Letöltés indítása</strong> gombra. A jobb oldali monitoron látszik a haladás,
+        alatta a kész fájlok.</li>
+      <li>Vagy előbb <strong>Csak listázás</strong>: ekkor a talált videók egy külön oszlopban jelennek meg
+        jelölőnégyzettel. Ami már megvan, az jelölve van és alapból nincs kipipálva. Pipáld ki, ami kell
+        (van <strong>Mind kijelöl</strong> is), aztán <strong>Kijelöltek letöltése</strong>.</li>
+    </ol>
+    <h3>Jó tudni</h3>
+    <ul>
+      <li>A fájlok a lent kiírt mappába kerülnek, csatornánként almappába. A <strong>Másik mappa</strong>
+        gombbal átállítható, ott új mappa is létrehozható.</li>
+      <li>Amit egyszer már letöltöttél, azt alapból kihagyja, így egy csatorna újra és újra
+        lefuttatható: csak az új videók jönnek le.</li>
+      <li>A beállításaidat és az utolsó 15 linket megjegyzi (a program melletti <code>ytletolto.json</code>
+        fájlban), így újraindítás után is megmaradnak.</li>
+      <li>Felirat, borítókép, szponzorrészek kivágása: a pipák és a legördülők között találod.
+        A <strong>futtatott parancs</strong> lenyitható rész mutatja, pontosan mit kap a yt-dlp.</li>
+      <li>Korhatáros vagy csak bejelentkezve nézhető videóhoz a <strong>Belépés böngésző-sütivel</strong>
+        választóval a saját böngésződ belépését használja.</li>
+      <li>A <strong>Fájlnév és mappa</strong> menü „Lejátszási lista” választásával a csatorna lejátszási
+        listái almappák lesznek, a listán kívüli videók a csatorna mappájába kerülnek.</li>
+      <li>A program induláskor megnézi, van-e újabb <strong>yt-dlp</strong>. Ha van, a fejlécben látod, és a
+        <strong>Frissítés</strong> gombbal egy kattintással frissül (a program mellé tett yt-dlp-nél);
+        csomagkezelővel telepítettnél kiírja a parancsot. A YouTube gyakran változtat, ezért ha a
+        letöltés a lejátszó védelme miatt hibázik, a program szól, hogy frissíts.</li>
+      <li>Ha a fejlécben pirosan hiányzik a <strong>yt-dlp</strong>, az <strong>ffmpeg</strong> vagy a
+        <strong>deno</strong>, azt telepíteni kell, vagy a program mellé tenni: lásd az
+        <code>OLVASSEL.txt</code> fájlt a program mappájában.</li>
+    </ul>
+    <div class="ablak-gombok">
+      <button class="gomb" id="sugobezar" type="button">Rendben</button>
+    </div>
+  </dialog>
+
+  <dialog class="ablak" id="mappaablak" aria-labelledby="mappacim">
+    <h2 id="mappacim">Hova mentsek?</h2>
+    <form class="ablak-ut" id="mappaurlap">
+      <input id="mappaut" type="text" autocomplete="off" spellcheck="false" aria-label="A mappa útvonala">
+      <button class="gomb masodik kicsi" type="submit">Ugrás</button>
+    </form>
+    <ul class="ablak-lista" id="mappalista"></ul>
+    <form class="ablak-ut ablak-uj" id="mappaujurlap" hidden>
+      <input id="mappaujnev" type="text" autocomplete="off" spellcheck="false" maxlength="100"
+             placeholder="Az új mappa neve" aria-label="Az új mappa neve">
+      <button class="gomb kicsi" type="submit">Létrehozás</button>
+      <button class="szoveggomb" id="mappaujmegse" type="button">Mégse</button>
+    </form>
+    <p class="hiba" id="mappahiba" role="alert"></p>
+    <div class="ablak-gombok">
+      <button class="gomb" id="mappavalaszt" type="button">Ide mentsen</button>
+      <button class="gomb masodik" id="mappauj" type="button">Új mappa itt</button>
+      <button class="szoveggomb" id="mappamegse" type="button">Mégse</button>
+    </div>
+  </dialog>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  // Sablon-cím: üres mezőbe ez kerül induláskor, így egy kattintással indul a kedvenc csatorna.
+  const SABLON_CEL = 'https://www.youtube.com/@AJChristian_AJC';
+  const MEZOK = ['cel', 'mennyit', 'darab', 'datum', 'tartalom', 'formatum', 'minoseg', 'felirat', 'nevsablon', 'suti'];
+  const PIPAK = ['archiv', 'beagyaz', 'szponzor', 'ekezet_nelkul'];
+  const HANG = ['mp3', 'm4a', 'opus', 'flac'];
+  const KEZELO = /^@[\w.\-]{1,100}$/;
+  const CSATORNA = /^https?:\/\/(?:www\.|m\.)?youtube\.com\/(@[^\/?#]+|channel\/[^\/?#]+|c\/[^\/?#]+|user\/[^\/?#]+)(?:\/(?:videos|shorts|streams|featured)?)?\/?(?:[?#].*)?$/i;
+
+  let info = {}, kov = 0, idozito = null, futott = false, listaDb = 0, elonezetIdo = null, mentIdo = null, mappaItt = '';
+
+  // ── kérések ──
+  async function api(ut, test) {
+    const r = await fetch(ut, test === undefined ? {} : {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(test)
+    });
+    let d = {};
+    try { d = await r.json(); } catch (e) { /* nem JSON */ }
+    if (r.status === 401 && ut !== '/api/belepes') { mutat('belepes'); throw new Error('Lépj be.'); }
+    if (!r.ok) throw new Error(d.hiba || ('Hiba: ' + r.status));
+    return d;
+  }
+
+  function mutat(mit) {
+    ['app', 'belepes', 'fajlmod'].forEach(id => { $(id).hidden = id !== mit; });
+    if (mit === 'belepes') $('jelszo').focus();
+  }
+
+  // ── űrlap ──
+  function beallitasok(lista) {
+    const o = { lista: !!lista };
+    MEZOK.forEach(k => { o[k] = $(k).value.trim(); });
+    PIPAK.forEach(k => { o[k] = $(k).checked; });
+    return o;
+  }
+
+  function csatornaE(cel) { return KEZELO.test(cel) || CSATORNA.test(cel); }
+
+  function igazit() {
+    const cel = $('cel').value.trim();
+    const csat = csatornaE(cel);
+    const hang = HANG.includes($('formatum').value);
+    const mennyit = $('mennyit').value;
+
+    $('listakjelzes').hidden = $('nevsablon').value !== 'csatorna_listak';
+    $('darabmezo').hidden = mennyit !== 'utolso';
+    $('datummezo').hidden = mennyit !== 'datum';
+    kapcsol('tartalom', csat || !cel);
+    kapcsol('minoseg', !hang);
+    kapcsol('felirat', !hang);
+
+    let j = '';
+    if (csat) j = 'Csatorna. A „Csatornáról” menü dönti el, melyik részét töltöm le.';
+    else if (/[?&]list=/.test(cel)) j = 'Lejátszási lista: a lista minden videóját letöltöm.';
+    else if (cel && !/^https?:\/\//i.test(cel)) j = 'Teljes linket adj meg (https://…), vagy egy @csatornanevet.';
+    $('celjelzes').textContent = j;
+  }
+
+  function kapcsol(id, be) {
+    $(id).disabled = !be;
+    $(id + 'mezo').classList.toggle('kikapcsolt', !be);
+  }
+
+  // A beállításokat a program jegyzi meg (ytletolto.json), nem a böngésző.
+  function ment() {
+    clearTimeout(mentIdo);
+    mentIdo = setTimeout(() => {
+      const o = beallitasok(false); delete o.cel; delete o.lista;
+      api('/api/urlap', o).catch(() => {});
+    }, 600);
+  }
+
+  function visszatolt() {
+    let o = info.urlap || {};
+    if (!Object.keys(o).length) {   // az előző verzió még a böngészőben tárolta
+      try { o = JSON.parse(localStorage.getItem('ytletolto') || '{}'); } catch (e) { o = {}; }
+    }
+    MEZOK.forEach(k => { if (k !== 'cel' && typeof o[k] === 'string' && o[k]) $(k).value = o[k]; });
+    PIPAK.forEach(k => { if (typeof o[k] === 'boolean') $(k).checked = o[k]; });
+    if (!$('cel').value.trim()) $('cel').value = SABLON_CEL;
+  }
+
+  function korabbiak(lista) {
+    const dl = $('korabbi');
+    dl.textContent = '';
+    lista.forEach(c => { const op = document.createElement('option'); op.value = c; dl.append(op); });
+  }
+
+  // ── mappaválasztó ──
+  async function mappaNyit(ut) {
+    $('mappahiba').textContent = '';
+    let d;
+    try { d = await api('/api/mappak?ut=' + encodeURIComponent(ut || '')); }
+    catch (e) { $('mappahiba').textContent = e.message; return; }
+    mappaItt = d.ut;
+    $('mappaut').value = d.ut;
+    const ul = $('mappalista');
+    ul.textContent = '';
+    const sor = (szoveg, cel, osztaly) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.textContent = szoveg; if (osztaly) b.className = osztaly;
+      b.addEventListener('click', () => mappaNyit(cel));
+      li.append(b); ul.append(li);
+    };
+    if (d.szulo) sor('Egy szinttel feljebb', d.szulo, 'fel');
+    d.meghajtok.forEach(m => { if (m !== d.ut) sor('Meghajtó ' + m, m, 'fel'); });
+    const elv = d.ut.includes('\\') ? '\\' : '/';
+    d.mappak.forEach(n => sor(n, d.ut.replace(/[\\/]$/, '') + elv + n));
+    if (!d.mappak.length) {
+      const li = document.createElement('li'); li.className = 'nincs'; li.textContent = 'Nincs benne almappa.';
+      ul.append(li);
+    }
+    ul.scrollTop = 0;
+  }
+
+  async function mappaValaszt() {
+    $('mappahiba').textContent = '';
+    try {
+      const d = await api('/api/mappa', { mappa: $('mappaut').value });
+      info.mappa = d.mappa; $('mappa').textContent = d.mappa;
+      $('mappaablak').close();
+      elonezet(); fajlok();
+    } catch (e) { $('mappahiba').textContent = e.message; }
+  }
+
+  // Nem böngészős prompt(): azt a beágyazott böngészők (és egyes mobilok) letiltják.
+  function mappaUjMutat(lathato) {
+    $('mappaujurlap').hidden = !lathato;
+    $('mappauj').hidden = lathato;
+    $('mappahiba').textContent = '';
+    if (lathato) { $('mappaujnev').value = ''; $('mappaujnev').focus(); }
+  }
+
+  async function mappaUj(e) {
+    e.preventDefault();
+    const nev = $('mappaujnev').value.trim();
+    if (!nev) { $('mappaujnev').focus(); return; }
+    try {
+      const d = await api('/api/ujmappa', { szulo: mappaItt, nev: nev });
+      mappaUjMutat(false);
+      mappaNyit(d.ut);
+    } catch (e) { $('mappahiba').textContent = e.message; }
+  }
+
+  function elonezet() {
+    clearTimeout(elonezetIdo);
+    elonezetIdo = setTimeout(async () => {
+      if (!$('cel').value.trim()) { $('parancs').textContent = 'Adj meg egy linket, és itt megjelenik a parancs.'; return; }
+      try { $('parancs').textContent = (await api('/api/parancs', beallitasok(false))).parancs; }
+      catch (e) { $('parancs').textContent = e.message; }
+    }, 250);
+  }
+
+  async function indit(lista, videok) {
+    $('urlaphiba').textContent = '';
+    const o = beallitasok(lista);
+    if (videok) o.videok = videok;
+    try {
+      await api('/api/indit', o);
+    } catch (e) { $('urlaphiba').textContent = e.message; return; }
+    if (!videok) {
+      info.korabbi = [o.cel].concat((info.korabbi || []).filter(c => c !== o.cel)).slice(0, 15);
+      korabbiak(info.korabbi);
+    }
+    $('mnaplo').textContent = '';
+    listaDb = 0; futott = true;
+    if (window.matchMedia('(max-width: 54rem)').matches) $('monitor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    figyel();
+  }
+
+  // ── monitor ──
+  async function figyel() {
+    clearTimeout(idozito);
+    let s;
+    try { s = await api('/api/allapot?tol=' + kov); }
+    catch (e) { if (!$('app').hidden) idozito = setTimeout(figyel, 3000); return; }
+    rajzol(s);
+    // A találati lista betöltése: a listázás végén, és oldalfrissítés után is (ha a szerver még őrzi).
+    if (!s.fut && s.talalt_db > 0 && (talaltKov === -1 || (s.lista && talaltKov !== s.kov))) { talaltKov = s.kov; talaltBetolt(); }
+    if (s.fut) { futott = true; idozito = setTimeout(figyel, 1000); }
+    else if (futott) { futott = false; fajlok(); if (!s.lista && !$('talalt').hidden) talaltBetolt(); }
+  }
+
+  // ── talált videók (a listázás eredménye, kijelöléssel) ──
+  let talaltKov = -1, talaltVideok = [];
+
+  async function talaltBetolt() {
+    let d;
+    try { d = await api('/api/talalt'); } catch (e) { return; }
+    talaltVideok = d.videok;
+    const ul = $('tlista');
+    ul.textContent = '';
+    d.videok.forEach((v, i) => {
+      const li = document.createElement('li'), lab = document.createElement('label'),
+            cb = document.createElement('input'), cim = document.createElement('span'),
+            adat = document.createElement('span');
+      cb.type = 'checkbox'; cb.dataset.i = i; cb.checked = !v.megvan;
+      cim.className = 't-cim'; cim.textContent = v.cim || v.id;
+      adat.className = 't-adat';
+      const r = [];
+      if (v.lista) r.push(v.lista);
+      if (v.hossz) r.push(v.hossz);
+      if (v.datum) r.push(v.datum);
+      if (v.nezettseg) r.push(Number(v.nezettseg).toLocaleString('hu-HU') + ' megtekintés');
+      adat.textContent = r.join(' · ');
+      if (v.megvan) {
+        li.className = 'megvan';
+        const m = document.createElement('span'); m.className = 't-megvan'; m.textContent = (r.length ? ' · ' : '') + 'megvan';
+        adat.append(m);
+      }
+      cb.addEventListener('change', talaltSzamol);
+      lab.append(cb, cim, adat); li.append(lab); ul.append(li);
+    });
+    $('tures').hidden = d.videok.length > 0;
+    $('talalt').hidden = false;
+    $('app').classList.add('harom');
+    talaltSzamol();
+  }
+
+  function talaltJelol(fn) {
+    $('tlista').querySelectorAll('input').forEach(cb => { cb.checked = fn(talaltVideok[cb.dataset.i]); });
+    talaltSzamol();
+  }
+
+  function talaltSzamol() {
+    const cbk = [...$('tlista').querySelectorAll('input')];
+    const db = cbk.filter(cb => cb.checked).length;
+    const megvan = talaltVideok.filter(v => v.megvan).length;
+    $('tdb').textContent = talaltVideok.length + ' videó' + (megvan ? ', ' + megvan + ' már megvan' : '');
+    $('tmind').checked = cbk.length > 0 && db === cbk.length;
+    $('tmind').indeterminate = db > 0 && db < cbk.length;
+    $('tletolt').textContent = db ? 'Kijelöltek letöltése (' + db + ')' : 'Kijelöltek letöltése';
+    $('tletolt').disabled = !db || $('indit').disabled;
+  }
+
+  function talaltLetolt() {
+    const urlek = [...$('tlista').querySelectorAll('input:checked')].map(cb => talaltVideok[cb.dataset.i].url).filter(Boolean);
+    if (!urlek.length) return;
+    indit(false, urlek);
+  }
+
+  function rajzol(s) {
+    const naplo = $('mnaplo');
+    const alul = naplo.scrollHeight - naplo.scrollTop - naplo.clientHeight < 40;
+    s.sorok.forEach(sor => {
+      const d = document.createElement('div');
+      d.textContent = sor;
+      if (sor.startsWith('ERROR:')) d.className = 'hibasor';
+      else if (sor.startsWith('WARNING:')) d.className = 'figy';
+      else if (s.lista && !sor.startsWith('[')) listaDb++;
+      naplo.appendChild(d);
+    });
+    while (naplo.childElementCount > 600) naplo.removeChild(naplo.firstChild);
+    if (alul) naplo.scrollTop = naplo.scrollHeight;
+    kov = s.kov;
+
+    const h = s.halad || {};
+    const rendben = s.kod === 0 || s.kod === 101 || (s.kod === 1 && !s.hibak);   // 101: a dátumszűrő állította meg; 1 hiba nélkül: csak kihagyott fül
+    let allapot = 'Várakozik', szam = '0%', sav = 0;
+
+    if (s.fut && s.lista) { allapot = 'Listázás'; szam = [listaDb, 'videó']; }
+    else if (s.fut) {
+      allapot = h.elem ? 'Letöltés: ' + h.elem + '. a ' + h.osszes + '-ból' : 'Letöltés';
+      sav = h.szazalek || 0; szam = Math.floor(sav) + '%';
+    } else if (s.volt) {
+      if (s.leallitva) allapot = 'Leállítva';
+      else if (s.lista) { allapot = 'A lista kész'; szam = [listaDb, 'videó']; }
+      else if (s.hibak) { allapot = 'Kész, de volt hiba. A naplóban sárgával látod.'; szam = [s.hibak, 'hiba']; }
+      else if (rendben) { allapot = 'Kész'; szam = '100%'; sav = 100; }
+      else allapot = 'Nem sikerült. A napló alján látod, miért.';
+    }
+
+    $('mallapot').textContent = allapot;
+    const sz = $('mszam');
+    sz.textContent = '';
+    if (Array.isArray(szam)) {
+      sz.append(String(szam[0]));
+      const kis = document.createElement('small'); kis.textContent = szam[1]; sz.append(kis);
+    } else sz.textContent = szam;
+    sz.classList.toggle('halk', !s.fut && szam === '0%');
+    $('msav').style.width = sav + '%';
+    $('mfajl').textContent = s.fut && !s.lista ? (h.fajl || '') : '';
+    $('msebesseg').textContent = s.fut && h.sebesseg ? h.sebesseg.replace('/s', '/mp') : '';
+    $('mido').textContent = s.fut && h.eta && h.eta !== 'Unknown' ? 'még ' + h.eta : '';
+    if (s.js_hiba && !szalagMutatva) szalag('A YouTube lecserélte a lejátszóját, és ez a yt-dlp már nem tudja feloldani a védelmét. Frissítsd a yt-dlp-t, aztán indítsd újra a letöltést.', true);
+    $('monitor').classList.toggle('fut', !!s.fut);
+    $('leallit').hidden = !s.fut;
+    $('indit').disabled = $('listaz').disabled = $('mappavalt').disabled = !!s.fut;
+    if (!$('talalt').hidden) talaltSzamol();
+  }
+
+  // ── fájlok ──
+  function meret(b) {
+    const e = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
+    while (b >= 1024 && i < e.length - 1) { b /= 1024; i++; }
+    return b.toFixed(i < 2 ? 0 : 1).replace('.', ',') + ' ' + e[i];
+  }
+
+  async function fajlok() {
+    let d;
+    try { d = await api('/api/fajlok'); } catch (e) { return; }
+    const ul = $('fajllista');
+    ul.textContent = '';
+    $('nincsfajl').hidden = d.fajlok.length > 0;
+    d.fajlok.forEach(f => {
+      const li = document.createElement('li');
+      const resz = f.ut.split('/');
+      const nev = document.createElement('div'); nev.className = 'f-nev'; nev.textContent = resz.pop();
+      const adat = document.createElement('div'); adat.className = 'f-adat';
+      const nap = new Date(f.ido * 1000).toLocaleDateString('hu-HU');
+      adat.textContent = [resz.join('/'), meret(f.meret), nap].filter(Boolean).join(', ');
+      const muv = document.createElement('div'); muv.className = 'f-muvelet';
+      if (!info.helyi) {
+        const a = document.createElement('a');
+        a.href = '/fajl?ut=' + encodeURIComponent(f.ut); a.download = ''; a.textContent = 'Letöltés a gépemre';
+        muv.append(a);
+      }
+      const t = document.createElement('button');
+      t.type = 'button'; t.className = 'szoveggomb torol'; t.textContent = 'Törlés';
+      t.addEventListener('click', async () => {
+        if (!confirm('Törlöd ezt a fájlt?\n' + f.ut)) return;
+        try { await api('/api/torol', { ut: f.ut }); } catch (e) { alert(e.message); }
+        fajlok();
+      });
+      muv.append(t);
+      li.append(nev, adat, muv);
+      ul.append(li);
+    });
+  }
+
+  // ── indulás ──
+  function jelzo(szoveg, hianyzik, osztaly, gomb) {
+    const li = document.createElement('li');
+    li.textContent = szoveg;
+    if (hianyzik) li.className = 'hianyzik';
+    else if (osztaly) li.className = osztaly;
+    if (gomb) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'szoveggomb';
+      b.textContent = gomb.szoveg; b.addEventListener('click', gomb.fn); li.append(b);
+    }
+    $('jelzok').append(li);
+  }
+
+  // ── yt-dlp frissítése: a program induláskor a háttérben megnézi, van-e újabb ──
+  let szalagMutatva = false;
+  function ujabb(a, b) {   // "ÉÉÉÉ.HH.NN" verziók: a újabb-e b-nél
+    if (!a || !b) return false;
+    const x = a.split('.').map(Number), y = b.split('.').map(Number);
+    for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+    return false;
+  }
+  function frissitoParancs() {
+    if (info.frissites_mod === 'pacman') return 'sudo pacman -Syu yt-dlp';
+    if (info.frissites_mod === 'pip') return 'pip install -U yt-dlp';
+    return 'Töltsd le a friss yt-dlp-t (github.com/yt-dlp/yt-dlp/releases), és cseréld ki: ' + (info.ytdlp_ut || '');
+  }
+  function szalag(szoveg, frissites) {
+    szalagMutatva = true;
+    $('szalagszoveg').textContent = szoveg;
+    const sajat = info.frissites_mod === 'sajat';
+    $('szalagfrissit').hidden = !(frissites && sajat);
+    $('szalagparancs').hidden = !(frissites && !sajat);
+    if (frissites && !sajat) $('szalagparancs').textContent = frissitoParancs();
+    $('szalag').hidden = false;
+  }
+  async function frissit() {
+    if (info.frissites_mod !== 'sajat') { szalag('Így frissíthető a yt-dlp:', true); return; }
+    szalag('A yt-dlp frissítése folyamatban, ez egy-két percig tarthat…', false);
+    $('szalagbezar').hidden = true;
+    try {
+      const d = await api('/api/frissit', {});
+      info.ytdlp = d.verzio;
+      szalag(d.kod === 0 ? 'Kész: yt-dlp ' + (d.verzio || '?') + '. Indíthatod a letöltést.' : 'A frissítés nem sikerült: ' + d.kimenet.split('\n').pop(), false);
+      fejlec();
+    } catch (e) { szalag('A frissítés nem sikerült: ' + e.message, false); }
+    $('szalagbezar').hidden = false;
+  }
+  async function fejlec() {
+    try { info = Object.assign(info, await api('/api/info')); } catch (e) { /* marad a régi */ }
+    $('jelzok').textContent = '';
+    if (!info.ytdlp) jelzo('A yt-dlp hiányzik', true);
+    else if (ujabb(info.ytdlp_legujabb, info.ytdlp)) jelzo('yt-dlp ' + info.ytdlp + ' → ' + info.ytdlp_legujabb + ' elérhető', false, 'frissites', { szoveg: 'Frissítés', fn: frissit });
+    else jelzo('yt-dlp ' + info.ytdlp + (info.ytdlp_legujabb ? ' (friss)' : ''), false);
+    jelzo(info.ffmpeg ? 'ffmpeg' : 'Az ffmpeg hiányzik', !info.ffmpeg);
+    jelzo(info.js ? info.js : 'Nincs deno: a YouTube akadozhat', !info.js);
+  }
+
+  async function indul() {
+    if (location.protocol === 'file:') { mutat('fajlmod'); return; }
+    try { info = await api('/api/info'); } catch (e) { return; }
+    await fejlec();
+    if (!info.ellenorizve) setTimeout(fejlec, 10000);   // az induláskori ellenőrzés a háttérben fut, pár mp múlva megjön
+    $('mappa').textContent = info.mappa;
+    $('sutimezo').hidden = !info.helyi;
+    $('mappavalt').hidden = !info.helyi;
+    korabbiak(info.korabbi || []);
+    $('kilepes').hidden = !info.jelszo;
+    mutat('app');
+    visszatolt(); igazit(); elonezet(); fajlok(); figyel();
+  }
+
+  $('urlap').addEventListener('submit', e => { e.preventDefault(); indit(false); });
+  $('listaz').addEventListener('click', () => indit(true));
+  $('leallit').addEventListener('click', () => api('/api/leallit', {}).catch(() => {}));
+  $('urlap').addEventListener('input', () => { igazit(); ment(); elonezet(); });
+  $('mappavalt').addEventListener('click', () => { mappaUjMutat(false); $('mappaablak').showModal(); mappaNyit(info.mappa); });
+  $('mappaurlap').addEventListener('submit', e => { e.preventDefault(); mappaNyit($('mappaut').value); });
+  $('mappavalaszt').addEventListener('click', mappaValaszt);
+  $('mappauj').addEventListener('click', () => mappaUjMutat(true));
+  $('mappaujurlap').addEventListener('submit', mappaUj);
+  $('mappaujmegse').addEventListener('click', () => mappaUjMutat(false));
+  $('mappamegse').addEventListener('click', () => $('mappaablak').close());
+  $('tmind').addEventListener('change', () => talaltJelol(() => $('tmind').checked));
+  $('tujak').addEventListener('click', () => talaltJelol(v => !v.megvan));
+  $('tsemmi').addEventListener('click', () => talaltJelol(() => false));
+  $('tletolt').addEventListener('click', talaltLetolt);
+  $('tbezar').addEventListener('click', () => { $('talalt').hidden = true; $('app').classList.remove('harom'); });
+  $('szalagfrissit').addEventListener('click', frissit);
+  $('szalagbezar').addEventListener('click', () => { $('szalag').hidden = true; });
+  $('sugogomb').addEventListener('click', () => $('sugoablak').showModal());
+  $('sugobezar').addEventListener('click', () => $('sugoablak').close());
+  $('belepes').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('belepeshiba').textContent = '';
+    try { await api('/api/belepes', { jelszo: $('jelszo').value }); $('jelszo').value = ''; indul(); }
+    catch (err) { $('belepeshiba').textContent = err.message; }
+  });
+  $('kilepes').addEventListener('click', async () => {
+    try { await api('/api/kilepes', {}); } catch (e) { /* mindegy */ }
+    clearTimeout(idozito); mutat('belepes');
+  });
+
+  indul();
+})();
+</script>
+</body>
+</html>
