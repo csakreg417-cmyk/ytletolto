@@ -7,7 +7,7 @@ Indítás a saját gépen (megnyitja a böngészőt):
 Indítás felhőben / szerveren (jelszó kötelező):
     YTL_JELSZO="valami-hosszu-jelszo" python ytletolto_v-003.py --host 0.0.0.0 --port 8080
 
-Terminálból, felület nélkül:
+Terminálból, felület nélkül (induláskor megnézi, van-e újabb yt-dlp, és a mellé tettet frissíti):
     python ytletolto_v-003.py @csatornanev --utolso 10 --formatum mp3
 
 Csak a Python beépített moduljait használja. Kell hozzá: yt-dlp, ffmpeg (YouTube-hoz deno is).
@@ -112,18 +112,29 @@ class Beallitas:
             return "pip"
         return "kezi"
 
+    def legujabb_lekerdez(self):
+        """Megnézi a GitHubon a legfrissebb yt-dlp kiadást (internet nélkül csendben None)."""
+        try:
+            k = Request("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
+                        headers={"User-Agent": "ytletolto", "Accept": "application/vnd.github+json"})
+            with urlopen(k, timeout=8) as v:
+                self.ytdlp_legujabb = json.load(v).get("tag_name") or None
+        except Exception:
+            self.ytdlp_legujabb = None
+        self.ellenorizve = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        return self.ytdlp_legujabb
+
     def ellenoriz(self):
         """Háttérben: van-e újabb yt-dlp? Nem akaszthatja meg az indulást."""
-        def dolgozik():
-            try:
-                k = Request("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
-                            headers={"User-Agent": "ytletolto", "Accept": "application/vnd.github+json"})
-                with urlopen(k, timeout=8) as v:
-                    self.ytdlp_legujabb = json.load(v).get("tag_name") or None
-            except Exception:
-                self.ytdlp_legujabb = None
-            self.ellenorizve = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-        threading.Thread(target=dolgozik, daemon=True).start()
+        threading.Thread(target=self.legujabb_lekerdez, daemon=True).start()
+
+    def frissites_parancs(self):
+        """Mit tegyen a felhasználó, ha a yt-dlp nem a program által frissíthető."""
+        if self.frissites_mod == "pacman":
+            return "sudo pacman -Syu yt-dlp"
+        if self.frissites_mod == "pip":
+            return "pip install -U yt-dlp"
+        return f"töltsd le a frisset (github.com/yt-dlp/yt-dlp/releases), és cseréld ki: {self.ytdlp}"
 
     def frissit(self):
         """yt-dlp -U az önálló futtathatón; visszaadja a kimenetet és az új verziót."""
@@ -343,6 +354,13 @@ LISTA_SOR = ("@@\t%(id)s\t%(title)s\t%(duration_string|)s\t%(upload_date>%Y-%m-%
              "\t%(view_count|)s\t%(url,webpage_url|)s\t%(playlist_title|)s")
 JS_HIBA_RE = re.compile(r"n challenge solving failed|Error solving n challenge|"
                         r"challenge solver script|nsig extraction failed|Signature extraction failed", re.I)
+
+
+def ujabb(a, b):
+    """Igaz, ha az a verzió (ÉÉÉÉ.HH.NN[.N]) újabb b-nél."""
+    def sz(v):
+        return tuple(int(x) if x.isdigit() else 0 for x in str(v or "").split("."))
+    return bool(a and b) and sz(a) > sz(b)
 
 
 def lista_elem(sor):
@@ -917,6 +935,8 @@ def main():
     t.add_argument("--felirat", choices=FELIRAT, default="nincs")
     t.add_argument("--szponzor", action="store_true", help="szponzorrészek kivágása")
     t.add_argument("--lista", action="store_true", help="csak felsorolja, nem tölt le")
+    t.add_argument("--nincs-frissites", action="store_true",
+                   help="ne nézze meg induláskor, van-e újabb yt-dlp (és ne frissítse)")
     a = p.parse_args()
 
     for folyam in (sys.stdout, sys.stderr):   # Windows-konzolon se akadjon el az ékezeten
@@ -929,6 +949,10 @@ def main():
                     os.environ.get("YTL_JELSZO"))
 
     if a.cel:   # terminálos mód
+        try:
+            sys.stdout.reconfigure(line_buffering=True)   # az üzenetek sorrendben, a yt-dlp kimenete mellé
+        except (AttributeError, ValueError):
+            pass
         o = {"cel": a.cel, "formatum": a.formatum, "minoseg": a.minoseg,
              "tartalom": a.tartalom, "felirat": a.felirat, "szponzor": a.szponzor,
              "lista": a.lista, "mennyit": "mind"}
@@ -942,8 +966,27 @@ def main():
             sys.exit(f"Hiba: {e}")
         if not cfg.ytdlp:
             sys.exit("A yt-dlp nincs telepítve. Arch/Omarchy: sudo pacman -S yt-dlp ffmpeg")
+        if not a.nincs_frissites:   # ütemezett futásnál nincs, aki a gombra kattintson: itt magától megy
+            legujabb = cfg.legujabb_lekerdez()
+            if legujabb is None:
+                print("A yt-dlp frissességét nem tudtam megnézni (nincs internet?), megyek tovább.")
+            elif ujabb(legujabb, cfg.ytdlp_verzio):
+                print(f"Újabb yt-dlp érhető el: {legujabb} (ez itt: {cfg.ytdlp_verzio}).")
+                if cfg.frissites_mod == "sajat":
+                    try:
+                        r = cfg.frissit()
+                        print("Frissítve:" if r["kod"] == 0 else "A frissítés nem sikerült:",
+                              r["verzio"] or "?", "\n", r["kimenet"].splitlines()[-1] if r["kimenet"] else "")
+                    except Hiba as e:
+                        print(f"A frissítés nem sikerült: {e}")
+                else:
+                    print("Frissítsd így: " + cfg.frissites_parancs())
+            else:
+                print(f"yt-dlp {cfg.ytdlp_verzio}: friss.")
         cfg.mappa.mkdir(parents=True, exist_ok=True)
         args.remove("--newline")
+        if LISTA_SOR in args:   # a terminálban olvasható lista kell, nem a felület gépi sora
+            args[args.index(LISTA_SOR)] = "%(title)s  [%(duration_string|?)s]"
         print("»", shlex.join(args), "\n")
         sys.exit(subprocess.call(args))
 

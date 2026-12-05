@@ -58,6 +58,23 @@ Két lehetőség:
 A felület fejlécében látszik, mit talált meg a program. Ami pirosan hiányzik,
 az nélkül nem fog menni.
 
+HA A WINDOWS VAGY A BÖNGÉSZŐ FIGYELMEZTET
+----------------------------------------
+Ez várható, és nem hiba. A csomagban lévő programok (yt-dlp.exe, ffmpeg.exe, deno.exe,
+indit.bat) nincsenek digitálisan aláírva, és ritkán letöltött fájlok, ezért:
+  - A böngésző a zip letöltésekor szólhat, hogy "ritkán letöltött fájl" vagy "veszélyes
+    lehet". Válaszd a megtartást (Chrome: a letöltés mellett "Megtartás", Edge: "..." >
+    "Megtartás" > "Megtartás mindenképp").
+  - Első indításkor a Windows SmartScreen kék ablakot mutathat: "A Windows megvédte a
+    számítógépét". Kattints a "További információ" feliratra, majd a "Futtatás mindenképp"
+    gombra. Ezt egyszer kell megtenni.
+  - Egyes víruskeresők a yt-dlp.exe-t tévesen jelzik (ez a yt-dlp ismert, visszatérő
+    gondja, mert sok fájlt egyetlen programba csomagol). Ha karanténba tenné, add hozzá a
+    kivételekhez a program mappáját, vagy töltsd le a yt-dlp.exe-t közvetlenül a hivatalos
+    oldalról (github.com/yt-dlp/yt-dlp/releases), és tedd az "eszkozok" mappába.
+  - Linuxon a fájlkezelő rákérdezhet, hogy futtassa-e az indit.sh fájlt: "Futtatás".
+Ha nem bízol a csomagban, a kis zipet is használhatod, és minden eszközt magad telepítesz.
+
 HOGYAN INDÍTOM?
 ---------------
   Windows:   dupla kattintás az  indit.bat  fájlra.
@@ -106,7 +123,10 @@ TERMINÁLBÓL, FELÜLET NÉLKÜL (haladóknak)
   python3 ytletolto_v-003.py "https://www.youtube.com/watch?v=..."
   python3 ytletolto_v-003.py @csatornanev --utolso 10 --formatum mp3
   python3 ytletolto_v-003.py --help        (minden kapcsoló)
-Ez ütemezett (pl. heti) letöltéshez jó.
+Ez ütemezett (pl. heti) letöltéshez jó. Induláskor megnézi, van-e újabb yt-dlp: a program
+mellé tettet magától frissíti, a csomagkezelővel telepítettnél kiírja a parancsot.
+Kikapcsolás: --nincs-frissites.  Példa heti futtatásra (cron, vasárnap 3:00):
+  0 3 * * 0  cd /ahol/a/program/van && ./indit.sh @csatornanev --ota 2026-01-01 --minoseg 720
 
 MÁS GÉPRŐL ELÉRHETŐ SZERVERKÉNT (haladóknak)
 --------------------------------------------
