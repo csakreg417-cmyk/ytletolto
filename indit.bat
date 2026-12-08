@@ -3,27 +3,29 @@ rem ytletolto inditasa Windowson: dupla kattintas erre a fajlra.
 rem Sorrend: 1. "python" mappa a program mellett (hordozhato Python, nem kell telepites)
 rem          2. a gepre telepitett Python (py indito vagy python a PATH-ban)
 chcp 65001 >nul
+rem A Python kimenete fajlba iranyitva is UTF-8 legyen (ekezetek a naplokban)
+set PYTHONUTF8=1
 cd /d "%~dp0"
 title ytletolto
 echo ytletolto indul...
 
 if exist "python\python.exe" (
     echo Hordozhato Python a program mellett.
-    "python\python.exe" ytletolto_v-003.py %*
+    "python\python.exe" ytletolto_v-004.py %*
     goto vege
 )
 
 py -3 -c "import sys" >nul 2>nul
 if not errorlevel 1 (
     echo Telepitett Python ^(py indito^).
-    py -3 ytletolto_v-003.py %*
+    py -3 ytletolto_v-004.py %*
     goto vege
 )
 
 python -c "import sys" >nul 2>nul
 if not errorlevel 1 (
     echo Telepitett Python.
-    python ytletolto_v-003.py %*
+    python ytletolto_v-004.py %*
     goto vege
 )
 

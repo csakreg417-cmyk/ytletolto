@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""ytletöltő v-003 – webes kezelőfelület a yt-dlp-hez.
+"""ytletöltő v-004 – webes kezelőfelület a yt-dlp-hez.
 
 Indítás a saját gépen (megnyitja a böngészőt):
-    python ytletolto_v-003.py
+    python ytletolto_v-004.py
 
 Indítás felhőben / szerveren (jelszó kötelező):
-    YTL_JELSZO="valami-hosszu-jelszo" python ytletolto_v-003.py --host 0.0.0.0 --port 8080
+    YTL_JELSZO="valami-hosszu-jelszo" python ytletolto_v-004.py --host 0.0.0.0 --port 8080
 
 Terminálból, felület nélkül (induláskor megnézi, van-e újabb yt-dlp, és a mellé tettet frissíti):
-    python ytletolto_v-003.py @csatornanev --utolso 10 --formatum mp3
+    python ytletolto_v-004.py @csatornanev --utolso 10 --formatum mp3
 
 Csak a Python beépített moduljait használja. Kell hozzá: yt-dlp, ffmpeg (YouTube-hoz deno is).
 Felhasználói leírás: a mellette lévő OLVASSEL.txt.
@@ -18,7 +18,7 @@ Hordozható: a beállításait a mellette lévő ytletolto.json fájlban tartja,
 yt-dlp, az ffmpeg vagy a deno ott van mellette (vagy az "eszkozok" almappában),
 azt használja a gépre telepített helyett. Linuxon és Windowson is fut.
 
-Készítette: Claude (Anthropic) – 2026-12-02, v-003: 2026-12-04
+Készítette: Claude (Anthropic) – 2026-12-02, v-003: 2026-12-04, v-004: 2026-12-08
 """
 
 import argparse
@@ -43,7 +43,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
 
-VERZIO = "v-003"
+VERZIO = "v-004"
 HTML_FAJL = Path(__file__).with_suffix(".html")
 HELYI_NEVEK = {"127.0.0.1", "localhost", "::1"}
 PROG = Path(__file__).resolve().parent
@@ -93,6 +93,16 @@ class Beallitas:
         self.ytdlp_legujabb = None      # a GitHubon elérhető legfrissebb kiadás
         self.ellenorizve = None         # mikor néztük meg
         self.frissites_mod = self._frissites_mod()
+        self._kulcstartok, self._kulcstartok_ido = None, 0.0
+
+    def kulcstartok(self):
+        """Böngészőnkénti kulcstartó-tipp Linuxon, percenként frissítve (a /proc átnézése nem ingyen van)."""
+        if self._kulcstartok is None or time.monotonic() - self._kulcstartok_ido > 60:
+            self._kulcstartok, self._kulcstartok_ido = kulcstarto_tippek(), time.monotonic()
+        return self._kulcstartok
+
+    def kulcstarto(self, bongeszo):
+        return self.kulcstartok().get(bongeszo)
 
     def _frissites_mod(self):
         """Hogyan frissíthető a yt-dlp: "sajat" (maga frissíti magát), "pacman", "pip" vagy "kezi"."""
@@ -196,7 +206,11 @@ HANG = ("mp3", "m4a", "opus", "flac")
 VIDEO = ("mp4", "mkv")
 MINOSEG = ("legjobb", "2160", "1440", "1080", "720", "480")
 FELIRAT = ("nincs", "hu,en", "hu", "en")
-SUTI = ("nincs", "firefox", "chromium", "chrome", "brave")
+SUTI = ("nincs", "firefox", "chromium", "chrome", "brave", "edge", "vivaldi", "opera", "safari")
+CHROMIUM_FELE = ("chromium", "chrome", "brave", "edge", "vivaldi", "opera")
+# Linuxon a Chromium-félék a sütik kulcsát a rendszer kulcstartójában tartják (vagy egy beégetett
+# alapkulccsal titkosítanak); a yt-dlp az asztali környezet nevéből találgatja, melyikkel.
+KULCSTARTO = ("auto", "gnomekeyring", "kwallet", "kwallet5", "kwallet6", "basictext")
 NEVSABLON = {
     "csatorna_datum": "%(channel,uploader|Ismeretlen)s/%(upload_date>%Y-%m-%d|0000-00-00)s - %(title).150B [%(id)s].%(ext)s",
     # A csatorna lejátszási listái almappák; a listán kívüli videók a csatorna mappájába.
@@ -214,6 +228,72 @@ LISTAK_MEZO = r"%(playlist_id)s|%(playlist_title)s:^PL[^|]*\|(?P<ytl_mappa>.+)$"
 
 def listak_szerint(o):
     return isinstance(o, dict) and o.get("nevsablon") == "csatorna_listak"
+
+
+# Amiből a Chromium-féle böngészők indítási kapcsolói kiolvashatók (Arch-féle rendszereken).
+FLAGS_FAJLOK = {
+    "chromium": ("chromium-flags.conf", "chromium.conf"),
+    "chrome": ("chrome-flags.conf", "google-chrome-flags.conf"),
+    "brave": ("brave-flags.conf",),
+    "edge": ("microsoft-edge-flags.conf",),
+    "vivaldi": ("vivaldi-flags.conf",),
+    "opera": ("opera-flags.conf",),
+}
+FOLYAMAT_NEV = {"chromium": "chromium", "chrome": "chrome", "brave": "brave", "edge": "msedge",
+                "vivaldi": "vivaldi", "opera": "opera"}
+PASSWORD_STORE = {"gnome-libsecret": "gnomekeyring", "gnome": "gnomekeyring", "kwallet": "kwallet",
+                  "kwallet5": "kwallet5", "kwallet6": "kwallet6", "basic": "basictext"}
+# Ezeket az asztalokat a yt-dlp maga is felismeri; a többinél (pl. Hyprland, Sway) rosszul tippel.
+ISMERT_ASZTALOK = ("gnome", "kde", "xfce", "unity", "cinnamon", "deepin", "lxqt", "mate", "pantheon", "ukui")
+
+
+def kulcstarto_tippek():
+    """Linuxon: Chromium-féle böngészőnként melyik kulcstartót adjuk a yt-dlp-nek (vagy None = döntse el ő).
+
+    Forrás sorrendben: a böngésző *-flags.conf fájlja, a futó böngésző parancssora (--password-store=…),
+    végül ismeretlen asztalon a futó kulcstartó-démon (gnome-keyring-daemon, kwalletd5/6).
+    """
+    tippek = {b: None for b in CHROMIUM_FELE}
+    if not sys.platform.startswith("linux"):
+        return tippek
+    parancssorok, nevek = {b: [] for b in CHROMIUM_FELE}, set()
+    for b, fajlok in FLAGS_FAJLOK.items():
+        for f in fajlok:
+            try:
+                parancssorok[b].append((Path.home() / ".config" / f).read_text(errors="replace"))
+            except OSError:
+                pass
+    try:
+        for p in Path("/proc").iterdir():
+            if not p.name.isdigit():
+                continue
+            try:
+                nevek.add((p / "comm").read_text().strip())
+                cmd = (p / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+            except OSError:
+                continue
+            if "--password-store=" in cmd:
+                for b, resz in FOLYAMAT_NEV.items():
+                    if resz in cmd.lower():
+                        parancssorok[b].append(cmd)
+    except OSError:
+        pass
+    asztal = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+    ismeretlen_asztal = not any(n in asztal for n in ISMERT_ASZTALOK)
+    for b in CHROMIUM_FELE:
+        for sz in parancssorok[b]:
+            m = re.search(r"--password-store=([\w-]+)", sz)
+            if m and m.group(1) in PASSWORD_STORE:
+                tippek[b] = PASSWORD_STORE[m.group(1)]
+                break
+        if tippek[b] is None and ismeretlen_asztal:
+            if "gnome-keyring-daemon" in nevek or "gnome-keyring-d" in nevek:
+                tippek[b] = "gnomekeyring"
+            elif "kwalletd6" in nevek:
+                tippek[b] = "kwallet6"
+            elif "kwalletd5" in nevek:
+                tippek[b] = "kwallet5"
+    return tippek
 
 
 def valaszt(o, kulcs, lehetosegek, alap):
@@ -303,11 +383,23 @@ def parancs(o, cfg):
         else:
             a += ["--dateafter", ymd]
 
+    # Belépés: sütifájl (Netscape formátum, böngészőkiegészítő exportálja) vagy a böngésző saját sütijei.
+    sutifajl = str(o.get("sutifajl") or "").strip()
     suti = valaszt(o, "suti", SUTI, "nincs")
-    if suti != "nincs":
-        if not cfg.helyi:
-            raise Hiba("Böngésző-sütit csak a saját gépeden futtatva lehet használni.")
-        a += ["--cookies-from-browser", suti]
+    if (sutifajl or suti != "nincs") and not cfg.helyi:
+        raise Hiba("Böngésző-sütit vagy sütifájlt csak a saját gépeden futtatva lehet használni.")
+    if sutifajl:
+        ut = Path(sutifajl).expanduser()
+        if len(sutifajl) > 300 or not ut.is_file():
+            raise Hiba(f"A sütifájl nem található: {sutifajl}")
+        a += ["--cookies", str(ut)]
+    elif suti != "nincs":
+        kulcs = valaszt(o, "kulcstarto", KULCSTARTO, "auto")
+        if suti not in CHROMIUM_FELE:
+            kulcs = None            # Firefox, Safari: nincs kulcstartó
+        elif kulcs == "auto":
+            kulcs = cfg.kulcstarto(suti)
+        a += ["--cookies-from-browser", suti + (f"+{kulcs}" if kulcs else "")]
 
     if lista:
         if mennyit != "datum":
@@ -395,6 +487,11 @@ ELEM_RE = re.compile(r"^\[download\] Downloading (?:item|video) (\d+) of (\d+)")
 CEL_RE = re.compile(r"^\[download\] Destination: (.+)$")
 # "Minden" tartalomnál a csatornának nem biztos, hogy van minden füle: ez nem hiba.
 FUL_HIANY_RE = re.compile(r"does not have a (videos|shorts|streams|live) tab")
+KORHATAR_RE = re.compile(r"Sign in to confirm your age|age-restricted", re.I)
+BOT_RE = re.compile(r"confirm you.re not a bot", re.I)
+SUTI_HIBA_RE = re.compile(r"could not find \w+ cookies database|cannot decrypt|could not decrypt|"
+                          r"no key found|secretstorage not available|Failed to decrypt with DPAPI|"
+                          r"failed to decrypt cookie|could not copy \w+ cookie database", re.I)
 
 
 class Munka:
@@ -415,6 +512,9 @@ class Munka:
         self.naplo = None
         self.talalt = []        # a legutóbbi listázás videói
         self.js_hiba = False    # a YouTube lejátszó-védelmét nem sikerült feloldani
+        self.korhatar = False   # korhatáros videó: bejelentkezés (süti) kell hozzá
+        self.bot = False        # a YouTube bot-ellenőrzést kér (gyakori adatközponti címről)
+        self.suti_hiba = False  # a böngésző sütijeit nem sikerült kiolvasni
 
     def indit(self, args, cfg, lista):
         with self.zar:
@@ -441,7 +541,7 @@ class Munka:
             self.sorok.clear()
             self.fut, self.volt, self.kod = True, True, None
             self.lista, self.leallitva, self.hibak, self.halad = lista, False, 0, {}
-            self.js_hiba = False
+            self.js_hiba = self.korhatar = self.bot = self.suti_hiba = False
             if lista:
                 self.talalt = []
         threading.Thread(target=self._olvas, daemon=True).start()
@@ -476,6 +576,12 @@ class Munka:
                     self.hibak += 1
             if JS_HIBA_RE.search(sor):
                 self.js_hiba = True
+            if KORHATAR_RE.search(sor):
+                self.korhatar = True
+            if BOT_RE.search(sor):
+                self.bot = True
+            if SUTI_HIBA_RE.search(sor):
+                self.suti_hiba = True
             e = lista_elem(sor)
             if e:   # a választólistába kerül, a naplóban olvasható alak marad
                 if len(self.talalt) < 5000:
@@ -508,7 +614,8 @@ class Munka:
                     "lista": self.lista, "leallitva": self.leallitva,
                     "hibak": self.hibak, "halad": dict(self.halad),
                     "sorok": uj, "kov": self.kov, "talalt_db": len(self.talalt),
-                    "js_hiba": self.js_hiba}
+                    "js_hiba": self.js_hiba, "korhatar": self.korhatar, "bot": self.bot,
+                    "suti_hiba": self.suti_hiba}
 
     def talalt_lista(self, cfg):
         with self.zar:
@@ -617,7 +724,8 @@ def uj_mappa(szulo, nev):
 # ───────────────────────── Megjegyzett beállítások ─────────────────────────
 
 URLAP_KULCSOK = ("mennyit", "darab", "datum", "tartalom", "formatum", "minoseg", "felirat",
-                 "nevsablon", "suti", "archiv", "beagyaz", "szponzor", "ekezet_nelkul")
+                 "nevsablon", "suti", "kulcstarto", "sutifajl", "archiv", "beagyaz", "szponzor",
+                 "ekezet_nelkul")
 
 
 class Tarolo:
@@ -671,7 +779,7 @@ class Tarolo:
 
     def urlap_ment(self, o):
         tiszta = {k: o[k] for k in URLAP_KULCSOK
-                  if isinstance(o.get(k), bool) or (isinstance(o.get(k), str) and len(o[k]) <= 100)}
+                  if isinstance(o.get(k), bool) or (isinstance(o.get(k), str) and len(o[k]) <= 300)}
         with self.zar:
             self.adat["urlap"] = tiszta
             self._ment()
@@ -794,7 +902,9 @@ def kezelo_osztaly(cfg, munka, belepesek, tarolo):
                         "frissites_mod": cfg.frissites_mod, "ellenorizve": cfg.ellenorizve,
                         "js": cfg.js_nev, "mappa": str(cfg.mappa), "helyi": cfg.helyi,
                         "jelszo": bool(cfg.jelszo), "urlap": tarolo.urlap(),
-                        "korabbi": tarolo.korabbi(), "hordozhato": tarolo.hordozhato})
+                        "korabbi": tarolo.korabbi(), "hordozhato": tarolo.hordozhato,
+                        "linux": sys.platform.startswith("linux"), "windows": os.name == "nt",
+                        "kulcstartok": cfg.kulcstartok()})
                 if u.path == "/api/talalt":
                     return self._json(munka.talalt_lista(cfg))
                 if u.path == "/api/allapot":
@@ -935,6 +1045,11 @@ def main():
     t.add_argument("--felirat", choices=FELIRAT, default="nincs")
     t.add_argument("--szponzor", action="store_true", help="szponzorrészek kivágása")
     t.add_argument("--lista", action="store_true", help="csak felsorolja, nem tölt le")
+    t.add_argument("--suti", choices=SUTI[1:], metavar="BÖNGÉSZŐ",
+                   help="belépés a böngésző sütijeivel (korhatáros videóhoz): " + ", ".join(SUTI[1:]))
+    t.add_argument("--kulcstarto", choices=KULCSTARTO, default="auto",
+                   help="Linuxon a Chromium-félék kulcstartója (alap: auto = a program felismeri)")
+    t.add_argument("--sutifajl", metavar="ÚT", help="Netscape-formátumú sütifájl (böngészőkiegészítő exportja)")
     t.add_argument("--nincs-frissites", action="store_true",
                    help="ne nézze meg induláskor, van-e újabb yt-dlp (és ne frissítse)")
     a = p.parse_args()
@@ -955,7 +1070,8 @@ def main():
             pass
         o = {"cel": a.cel, "formatum": a.formatum, "minoseg": a.minoseg,
              "tartalom": a.tartalom, "felirat": a.felirat, "szponzor": a.szponzor,
-             "lista": a.lista, "mennyit": "mind"}
+             "lista": a.lista, "mennyit": "mind", "suti": a.suti or "nincs",
+             "kulcstarto": a.kulcstarto, "sutifajl": a.sutifajl or ""}
         if a.utolso:
             o.update(mennyit="utolso", darab=a.utolso)
         elif a.ota:

@@ -18,6 +18,7 @@ Kicsomagolás után Windowson az `indit.bat`, Linuxon az `indit.sh` indítja. A 
 - videó (mp4, mkv) vagy hang (mp3, m4a, opus, flac), 480p-től 4K-ig, felirat, borítókép, fejezetek
 - **Csak listázás**: a talált videók jelölőnégyzetes listája, a kijelöltek letöltése
 - csatorna lejátszási listái almappákként
+- korhatáros videók: belépés a böngésző sütijeivel vagy sütifájllal (Linuxon a kulcstartót magától felismeri), a hibára a felület szól
 - ami már megvan, azt kihagyja; haladás, napló, letöltött fájlok a felületen
 - induláskor ellenőrzi, van-e újabb yt-dlp, egy gombbal frissít; a YouTube lejátszó-védelmének hibáját felismeri
 - terminálból felület nélkül is fut (ütemezett letöltéshez), szerverként jelszóval

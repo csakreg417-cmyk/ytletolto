@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ytletöltő</title>
-<!-- ytletöltő v-003 kezelőfelület – a ytletolto_v-003.py szolgálja ki. Claude (Anthropic), 2026-12-04 -->
+<!-- ytletöltő v-004 kezelőfelület – a ytletolto_v-004.py szolgálja ki. Claude (Anthropic), 2026-12-08 -->
 <style>
 :root {
   --lap: #E4E8F1;
@@ -253,7 +253,7 @@ body {
 
   <section class="kozep" id="fajlmod" hidden>
     <h2>Előbb indítsd el a programot</h2>
-    <p>Ez a felület a Python programmal együtt működik. A terminálban futtasd: <code>python ytletolto_v-003.py</code> (Windowson elég az <code>indit.bat</code>), és magától megnyílik a böngészőben.
+    <p>Ez a felület a Python programmal együtt működik. A terminálban futtasd: <code>python ytletolto_v-004.py</code> (Windowson elég az <code>indit.bat</code>), és magától megnyílik a böngészőben.
       Részletek az <code>OLVASSEL.txt</code> fájlban.</p>
   </section>
 
@@ -345,7 +345,26 @@ body {
             <option value="chromium">Chromium</option>
             <option value="chrome">Chrome</option>
             <option value="brave">Brave</option>
+            <option value="edge">Edge</option>
+            <option value="vivaldi">Vivaldi</option>
+            <option value="opera">Opera</option>
+            <option value="safari">Safari (Mac)</option>
           </select>
+          <small class="segit" id="sutijelzes" hidden></small>
+        </label>
+        <label class="mezo" id="kulcstartomezo" hidden>Kulcstartó (Linux)
+          <select id="kulcstarto">
+            <option value="auto">Automatikus</option>
+            <option value="gnomekeyring">GNOME-kulcstartó (libsecret)</option>
+            <option value="kwallet6">KWallet 6</option>
+            <option value="kwallet5">KWallet 5</option>
+            <option value="kwallet">KWallet 4</option>
+            <option value="basictext">Nincs kulcstartó (alapkulcs)</option>
+          </select>
+          <small class="segit">A Chrome-féle böngészők Linuxon a kulcstartóval titkosítják a sütiket. Ha „nem találja a kulcsot”, itt válaszd ki, melyikkel.</small>
+        </label>
+        <label class="mezo" id="sutifajlmezo" hidden>Vagy sütifájl (cookies.txt)
+          <input type="text" id="sutifajl" placeholder="/ahol/a/cookies.txt – böngészőkiegészítő exportja" autocomplete="off" spellcheck="false">
         </label>
       </div>
 
@@ -430,7 +449,13 @@ body {
       <li>Felirat, borítókép, szponzorrészek kivágása: a pipák és a legördülők között találod.
         A <strong>futtatott parancs</strong> lenyitható rész mutatja, pontosan mit kap a yt-dlp.</li>
       <li>Korhatáros vagy csak bejelentkezve nézhető videóhoz a <strong>Belépés böngésző-sütivel</strong>
-        választóval a saját böngésződ belépését használja.</li>
+        választóval a saját böngésződ belépését használja (a böngészőben légy belépve a YouTube-ra).
+        Linuxon a Chrome-féle böngészőknél a <strong>Kulcstartó</strong> menü mondja meg, mivel titkosít a
+        böngésző; az „Automatikus” a legtöbb gépen eltalálja. Windowson a Chrome, Edge és társaik sütijét a
+        yt-dlp nem tudja kiolvasni: ott Firefox kell, vagy egy böngészőkiegészítővel exportált
+        <strong>sütifájl</strong> (cookies.txt), amelynek útját a mezőbe írod. A YouTube a sütis letöltést
+        a fiókhoz köti, ezért külön, erre szánt Google-fiók ajánlott. Ha a letöltés „Sign in to confirm
+        your age” hibával áll meg, a program szalagban szól, mit állíts be.</li>
       <li>A <strong>Fájlnév és mappa</strong> menü „Lejátszási lista” választásával a csatorna lejátszási
         listái almappák lesznek, a listán kívüli videók a csatorna mappájába kerülnek.</li>
       <li>A program induláskor megnézi, van-e újabb <strong>yt-dlp</strong>. Ha van, a fejlécben látod, és a
@@ -474,7 +499,9 @@ body {
   const $ = id => document.getElementById(id);
   // Sablon-cím: üres mezőbe ez kerül induláskor, így egy kattintással indul a kedvenc csatorna.
   const SABLON_CEL = 'https://www.youtube.com/@AJChristian_AJC';
-  const MEZOK = ['cel', 'mennyit', 'darab', 'datum', 'tartalom', 'formatum', 'minoseg', 'felirat', 'nevsablon', 'suti'];
+  const MEZOK = ['cel', 'mennyit', 'darab', 'datum', 'tartalom', 'formatum', 'minoseg', 'felirat', 'nevsablon', 'suti', 'kulcstarto', 'sutifajl'];
+  const CHROMIUM_FELE = ['chromium', 'chrome', 'brave', 'edge', 'vivaldi', 'opera'];
+  const KULCSNEV = { gnomekeyring: 'GNOME-kulcstartó', kwallet6: 'KWallet 6', kwallet5: 'KWallet 5', kwallet: 'KWallet 4', basictext: 'alapkulcs' };
   const PIPAK = ['archiv', 'beagyaz', 'szponzor', 'ekezet_nelkul'];
   const HANG = ['mp3', 'm4a', 'opus', 'flac'];
   const KEZELO = /^@[\w.\-]{1,100}$/;
@@ -521,6 +548,21 @@ body {
     kapcsol('tartalom', csat || !cel);
     kapcsol('minoseg', !hang);
     kapcsol('felirat', !hang);
+
+    // Belépés sütivel: a kulcstartó csak Linuxon és Chrome-féle böngészőnél számít; a sütifájl mindent felülír.
+    const suti = $('suti').value, chromiumFele = CHROMIUM_FELE.includes(suti), fajl = $('sutifajl').value.trim();
+    $('kulcstartomezo').hidden = !(info.helyi && info.linux && chromiumFele && !fajl);
+    $('sutifajlmezo').hidden = !info.helyi;
+    const tipp = (info.kulcstartok || {})[suti];
+    $('kulcstarto').options[0].textContent = tipp ? 'Automatikus (felismert: ' + (KULCSNEV[tipp] || tipp) + ')' : 'Automatikus (a yt-dlp dönt)';
+    let sj = '';
+    if (fajl) sj = 'A sütifájlt használom, a böngésző-választás nem számít. A fájl belépési adat: ne add tovább, és ne tedd a program mellé, ha azt továbbadod.';
+    else if (suti !== 'nincs') {
+      if (info.windows && chromiumFele) sj = 'Windowson a Chrome-féle böngészők sütijét a yt-dlp nem tudja kiolvasni (titkosítás). Használj Firefoxot, vagy exportálj sütifájlt egy kiegészítővel (pl. „Get cookies.txt LOCALLY”).';
+      else sj = 'A böngészőben légy belépve a YouTube-ra. Külön, erre szánt Google-fiókot ajánlott használni: a YouTube a sütis letöltést a fiókhoz köti.';
+    }
+    $('sutijelzes').textContent = sj;
+    $('sutijelzes').hidden = !sj;
 
     let j = '';
     if (csat) j = 'Csatorna. A „Csatornáról” menü dönti el, melyik részét töltöm le.';
@@ -636,7 +678,7 @@ body {
       korabbiak(info.korabbi);
     }
     $('mnaplo').textContent = '';
-    listaDb = 0; futott = true;
+    listaDb = 0; futott = true; szalagMutatva = false;
     if (window.matchMedia('(max-width: 54rem)').matches) $('monitor').scrollIntoView({ behavior: 'smooth', block: 'start' });
     figyel();
   }
@@ -756,6 +798,9 @@ body {
     $('msebesseg').textContent = s.fut && h.sebesseg ? h.sebesseg.replace('/s', '/mp') : '';
     $('mido').textContent = s.fut && h.eta && h.eta !== 'Unknown' ? 'még ' + h.eta : '';
     if (s.js_hiba && !szalagMutatva) szalag('A YouTube lecserélte a lejátszóját, és ez a yt-dlp már nem tudja feloldani a védelmét. Frissítsd a yt-dlp-t, aztán indítsd újra a letöltést.', true);
+    else if (s.suti_hiba && !szalagMutatva) szalag('A böngésző sütijeit nem sikerült kiolvasni. ' + (info.windows ? 'Windowson a Chrome-féle böngészőkét a yt-dlp nem tudja megfejteni: használj Firefoxot vagy sütifájlt.' : info.linux ? 'Linuxon válaszd ki a „Kulcstartó” menüben, melyikkel titkosít a böngésző, és nézd meg, hogy beléptél-e a YouTube-ra.' : 'Nézd meg, hogy a böngésző telepítve van-e, és beléptél-e a YouTube-ra.'), false);
+    else if (s.korhatar && !szalagMutatva) szalag('Korhatáros videó: a YouTube csak bejelentkezve adja ki. Állítsd be a „Belépés böngésző-sütivel” menüt (vagy adj meg sütifájlt), és indítsd újra.', false);
+    else if (s.bot && !szalagMutatva) szalag('A YouTube bot-ellenőrzést kér. Adatközponti vagy VPN-címről gyakori, otthoni hálózatról ritka. Segíthet a böngésző-süti, vagy várj egy kicsit, és próbáld újra.', false);
     $('monitor').classList.toggle('fut', !!s.fut);
     $('leallit').hidden = !s.fut;
     $('indit').disabled = $('listaz').disabled = $('mappavalt').disabled = !!s.fut;

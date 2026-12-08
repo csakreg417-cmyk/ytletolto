@@ -1,4 +1,4 @@
-ytletöltő v-003 – YouTube-letöltő kezelőfelülettel
+ytletöltő v-004 – YouTube-letöltő kezelőfelülettel
 ==================================================
 
 MI EZ?
@@ -22,17 +22,17 @@ Mire képes:
 
 KÉT VÁLTOZATBAN LÉTEZIK
 -----------------------
-  ytletolto_v-003_windows-hordozhato.zip  (kb. 250 MB)
+  ytletolto_v-004_windows-hordozhato.zip  (kb. 250 MB)
       64 bites Windows 10/11-re. SEMMIT NEM KELL TELEPÍTENI: benne van a Python
       (a "python" mappában), a yt-dlp, az ffmpeg és a deno (az "eszkozok" mappában).
       Kicsomagolod bárhova (pendrive-ra is), és dupla kattintás az indit.bat fájlra.
       Ha ezt kaptad, a következő "MI KELL HOZZÁ?" részt átugorhatod.
-  ytletolto_v-003_linux-hordozhato.zip  (kb. 200 MB)
+  ytletolto_v-004_linux-hordozhato.zip  (kb. 200 MB)
       64 bites Linuxra (bármely mai disztribúció). A python3 szinte minden Linuxon
       megvan; a yt-dlp, az ffmpeg és a deno Linux-változata benne van az "eszkozok"
       mappában, telepíteni nem kell. Kicsomagolás után dupla kattintás az indit.sh
       fájlra (vagy terminálból ./indit.sh).
-  ytletolto_v-003.zip  (kb. 100 kB)
+  ytletolto_v-004.zip  (kb. 100 kB)
       Bármely rendszerre (Linux, Mac, Windows), de a Pythont és az eszközöket
       neked kell telepítened vagy mellé tenned, lásd lent.
   A Windows- és a Linux-csomag egy mappába is kicsomagolható (pl. pendrive-ra):
@@ -106,6 +106,33 @@ A "Fájlnév és mappa" menü "Lejátszási lista" választásával a csatorna l
 listái almappák lesznek (csatorna / lista neve / dátum - cím); a listán kívüli
 videók a csatorna mappájába kerülnek, ami több listán is rajta van, az első listába.
 
+KORHATÁROS VIDEÓK: BELÉPÉS SÜTIKKEL
+-----------------------------------
+Némelyik videót a YouTube 18+ jelöléssel látja el, és csak bejelentkezve adja ki.
+Ilyenkor a letöltés ezzel áll meg: "Sign in to confirm your age", és a program
+sárga szalagban szól. A megoldás: a yt-dlp kapja meg a böngésződ belépését.
+
+  1. A böngészőben lépj be a YouTube-ra. Külön, erre szánt Google-fiókot ajánlunk:
+     a YouTube a sütis letöltést a fiókhoz köti, és korlátozhatja.
+  2. A felületen a "Belépés böngésző-sütivel" menüben válaszd ki a böngészőt.
+     Indítsd újra a letöltést. Ennyi a legtöbb gépen.
+
+Ha nem megy:
+  - Linux, Chrome-féle böngésző (Chromium, Chrome, Brave, Edge, Vivaldi, Opera):
+    a sütiket a rendszer kulcstartója titkosítja. A "Kulcstartó" menü "Automatikus"
+    állása a legtöbb gépen eltalálja (a program megnézi a böngésző beállítását és a
+    futó kulcstartót). Ha mégis "nem találja a kulcsot", válaszd ki kézzel:
+    GNOME-kulcstartó, KWallet, vagy "Nincs kulcstartó".
+  - Windows, Chrome-féle böngésző: a yt-dlp nem tudja kiolvasni a sütiket
+    (a böngésző titkosítása miatt). Két út van: Firefox (azt tudja olvasni), vagy
+    sütifájl: egy kiegészítő (pl. "Get cookies.txt LOCALLY") exportálja a YouTube
+    sütijeit egy cookies.txt fájlba, annak útját írd a "Vagy sütifájl" mezőbe.
+  - A sütifájl belépési adat: ne add tovább, és ne tedd a program mellé, ha a
+    programot továbbadod. A yt-dlp tanácsa: privát ablakban lépj be, exportáld,
+    aztán zárd be az ablakot, így a fájl hónapokig jó marad.
+  - Terminálból: --suti firefox  (vagy chromium, chrome, …), Linuxon szükség esetén
+    --kulcstarto gnomekeyring; sütifájllal: --sutifajl /ahol/a/cookies.txt
+
 FRISSÍTÉS, HA A YOUTUBE VÁLTOZIK
 --------------------------------
 A YouTube gyakran cseréli a lejátszóját, ilyenkor a régi yt-dlp nem tudja feloldani
@@ -120,9 +147,9 @@ A felületen a Súgó gomb ugyanezt röviden elmondja.
 
 TERMINÁLBÓL, FELÜLET NÉLKÜL (haladóknak)
 ----------------------------------------
-  python3 ytletolto_v-003.py "https://www.youtube.com/watch?v=..."
-  python3 ytletolto_v-003.py @csatornanev --utolso 10 --formatum mp3
-  python3 ytletolto_v-003.py --help        (minden kapcsoló)
+  python3 ytletolto_v-004.py "https://www.youtube.com/watch?v=..."
+  python3 ytletolto_v-004.py @csatornanev --utolso 10 --formatum mp3
+  python3 ytletolto_v-004.py --help        (minden kapcsoló)
 Ez ütemezett (pl. heti) letöltéshez jó. Induláskor megnézi, van-e újabb yt-dlp: a program
 mellé tettet magától frissíti, a csomagkezelővel telepítettnél kiírja a parancsot.
 Kikapcsolás: --nincs-frissites.  Példa heti futtatásra (cron, vasárnap 3:00):
@@ -130,7 +157,7 @@ Kikapcsolás: --nincs-frissites.  Példa heti futtatásra (cron, vasárnap 3:00)
 
 MÁS GÉPRŐL ELÉRHETŐ SZERVERKÉNT (haladóknak)
 --------------------------------------------
-  YTL_JELSZO="hosszu-jelszo" python3 ytletolto_v-003.py --host 0.0.0.0 --port 8080 --mappa /ahova/mentse
+  YTL_JELSZO="hosszu-jelszo" python3 ytletolto_v-004.py --host 0.0.0.0 --port 8080 --mappa /ahova/mentse
 Jelszó nélkül külső címen nem indul el. Ilyenkor a mappa csak a kapcsolóval állítható.
 
 GYAKORI GONDOK
@@ -142,11 +169,17 @@ GYAKORI GONDOK
   - A fekete ablak egy villanásra megjelenik és eltűnik (Windows): nagy valószínűséggel
     nincs Python a gépen. Indítsd az indit.bat-ot, az most kiírja, mi hiányzik.
   - A port foglalt: a program magától a következő portot próbálja (8766, 8767, …).
+  - "Sign in to confirm your age": korhatáros videó, lásd fent a belépést sütikkel.
+  - "Sign in to confirm you're not a bot": a YouTube bot-ellenőrzést kér. Adatközponti
+    vagy VPN-címről gyakori, otthonról ritka; várj egy kicsit, vagy használj böngésző-sütit.
+  - Linuxon a rendszer saját yt-dlp-je nem éri el a kulcstartót ("secretstorage not
+    available"): a hordozható csomag yt-dlp-je magában hordja, azt használd, vagy
+    telepítsd a python-secretstorage csomagot.
 
 FÁJLOK A MAPPÁBAN
 -----------------
-  ytletolto_v-003.py     a program
-  ytletolto_v-003.html   a felület (a program szolgálja ki, ne nyisd meg külön)
+  ytletolto_v-004.py     a program
+  ytletolto_v-004.html   a felület (a program szolgálja ki, ne nyisd meg külön)
   indit.bat              indító Windowsra (dupla kattintás)
   indit.sh               indító Linuxra/Macre (dupla kattintás vagy ./indit.sh)
   ytletolto.desktop      Linuxos alkalmazásindító-bejegyzés (dupla kattintásra is indul)

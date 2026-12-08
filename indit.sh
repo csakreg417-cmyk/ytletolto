@@ -13,4 +13,4 @@ else
     [ -t 0 ] || { command -v zenity >/dev/null && zenity --error --text="ytletöltő: nincs python3 ezen a gépen.\nRészletek: OLVASSEL.txt"; }
     exit 1
 fi
-exec "$PY" ytletolto_v-003.py "$@"
+exec "$PY" ytletolto_v-004.py "$@"
