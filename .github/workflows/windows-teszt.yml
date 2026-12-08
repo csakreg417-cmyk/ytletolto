@@ -106,9 +106,10 @@ jobs:
             Write-Host "::endgroup::"
 
             Write-Host "::group::Leállítás (taskkill /T) futó yt-dlp mellett"
-            $r = Post "/api/indit" @{ cel = $CSAT; lista = $true; mennyit = "utolso"; darab = "3"; tartalom = "videok" }
+            # a teljes csatorna listázása lapozással több másodperc, így a leállítás futó yt-dlp.exe-t talál
+            $r = Post "/api/indit" @{ cel = $CSAT; lista = $true; mennyit = "mind"; tartalom = "mind" }
             Write-Host "indítva: $($r.parancs)"
-            Start-Sleep -Seconds 2
+            Start-Sleep -Milliseconds 1500
             $elotte = (Allapot).fut
             $futo = @(Get-Process -Name "yt-dlp" -ErrorAction SilentlyContinue)
             Write-Host "leállítás előtt: fut=$elotte, yt-dlp folyamatok: $($futo.Count)"
