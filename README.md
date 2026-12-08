@@ -27,3 +27,7 @@ Kicsomagolás után Windowson az `indit.bat`, Linuxon az `indit.sh` indítja. A 
 A hordozható zipek változatlan formában tartalmazzák: [Python](https://www.python.org/) (PSF licenc), [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), [FFmpeg](https://ffmpeg.org/) a [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds) GPL-es buildjéből (forrás és licenc ott), [Deno](https://deno.com/) (MIT). Csak saját használatra, olyan tartalomhoz, amelynek letöltésére jogosult vagy.
 
 Készítette: Claude (Anthropic), a tulajdonos kérései alapján, 2026-12.
+
+## Ellenőrzés Windowson
+
+A hordozható Windows-csomagot a tároló *Windows-teszt (hordozható csomag)* munkafolyamata (GitHub Actions, Windows Server) próbálja végig: kicsomagolás, indítás az `indit.bat`-tal, a felület és a műveletek HTTP-n, leállítás futó yt-dlp mellett. Kézzel indítható az *Actions* fülön. Eredmények: `naplo/p1-ytletolto/szal-01_v-003.md`, t1-03.
