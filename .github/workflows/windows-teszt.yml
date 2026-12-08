@@ -47,13 +47,15 @@ jobs:
           (& eszkozok\ffprobe.exe -version) | Select-Object -First 1; Kell "ffprobe.exe"
           & eszkozok\deno.exe --version; Kell "deno.exe"
 
-      - name: Indítás az indit.bat-tal
+      - name: Indítás az indit.bat-tal (saját ablakban, ahogy dupla kattintásra is)
+        shell: cmd
         run: |
-          New-Item -ItemType Directory -Force -Path $env:MAPPA | Out-Null
-          $p = Start-Process -FilePath "cmd.exe" -PassThru -WorkingDirectory $env:PROG `
-            -ArgumentList "/c", "indit.bat", "--nincs-bongeszo", "--port", "8765", "--mappa", $env:MAPPA `
-            -RedirectStandardOutput "$env:RUNNER_TEMP\indit.out" -RedirectStandardError "$env:RUNNER_TEMP\indit.err"
-          Add-Content -Path $env:GITHUB_ENV -Value "INDIT_PID=$($p.Id)"
+          mkdir "%MAPPA%"
+          cd /d "%PROG%"
+          start "ytletolto" /min cmd /c "indit.bat --nincs-bongeszo --port 8765 --mappa %MAPPA% > %RUNNER_TEMP%\indit.out 2>&1"
+
+      - name: Várakozás a kiszolgálóra
+        run: |
           $info = $null
           foreach ($i in 1..60) {
             try { $info = Invoke-RestMethod -Uri "$env:CIM/api/info" -TimeoutSec 3; break } catch { Start-Sleep -Seconds 1 }
@@ -141,7 +143,8 @@ jobs:
       - name: Kiszolgáló leállítása, naplók
         if: always()
         run: |
-          if ($env:INDIT_PID) { taskkill /PID $env:INDIT_PID /T /F 2>$null | Out-Null }
+          Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host "leállítom a kiszolgálót (PID $($_.OwningProcess))"; taskkill /PID $_.OwningProcess /T /F 2>$null | Out-Null }
           Write-Host "--- indit.out:"; Get-Content "$env:RUNNER_TEMP\indit.out" -ErrorAction SilentlyContinue
           Write-Host "--- indit.err:"; Get-Content "$env:RUNNER_TEMP\indit.err" -ErrorAction SilentlyContinue
           Write-Host "--- letöltési mappa:"; Get-ChildItem -Recurse $env:MAPPA -ErrorAction SilentlyContinue | Format-Table FullName, Length
@@ -155,6 +158,5 @@ jobs:
           name: windows-teszt-naplok
           path: |
             ${{ runner.temp }}/indit.out
-            ${{ runner.temp }}/indit.err
             ${{ runner.temp }}/yt/naplo/
           if-no-files-found: ignore
