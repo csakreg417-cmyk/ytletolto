@@ -47,109 +47,106 @@ jobs:
           (& eszkozok\ffprobe.exe -version) | Select-Object -First 1; Kell "ffprobe.exe"
           & eszkozok\deno.exe --version; Kell "deno.exe"
 
-      - name: Indítás az indit.bat-tal (saját ablakban, ahogy dupla kattintásra is)
-        shell: cmd
+      # A GitHub Windows-futtatója a lépés végén leállítja a lépésben indított folyamatokat,
+      # ezért a kiszolgáló indítása, a próbák és a leállítás egy lépésben vannak.
+      - name: Kiszolgáló próbája (indit.bat → felület → műveletek → leállítás)
         run: |
-          mkdir "%MAPPA%"
-          cd /d "%PROG%"
-          start "ytletolto" /min cmd /c "indit.bat --nincs-bongeszo --port 8765 --mappa %MAPPA% > %RUNNER_TEMP%\indit.out 2>&1"
-
-      - name: Várakozás a kiszolgálóra
-        run: |
-          $info = $null
-          foreach ($i in 1..60) {
-            try { $info = Invoke-RestMethod -Uri "$env:CIM/api/info" -TimeoutSec 3; break } catch { Start-Sleep -Seconds 1 }
-          }
-          Write-Host "--- indit.bat kimenete:"; Get-Content "$env:RUNNER_TEMP\indit.out" -ErrorAction SilentlyContinue
-          if (-not $info) { throw "A kiszolgáló 60 másodperc alatt nem válaszolt a $env:CIM címen." }
-          Write-Host "--- /api/info:"; $info | ConvertTo-Json -Depth 4
-
-      - name: A felület és az /api/info ellenőrzése
-        run: |
-          function Ellenoriz($felt, $uzenet) { if ($felt) { Write-Host "OK   $uzenet" } else { throw "HIBA $uzenet" } }
-          $lap = Invoke-WebRequest -Uri "$env:CIM/" -UseBasicParsing
-          Ellenoriz ($lap.StatusCode -eq 200) "a főoldal 200-zal jön"
-          Ellenoriz ($lap.Content -match "ytlet") "a főoldal a ytletöltő felülete"
-          $info = Invoke-RestMethod -Uri "$env:CIM/api/info"
-          Ellenoriz ($info.verzio -eq "${{ inputs.cimke }}") "verzió: $($info.verzio)"
-          Ellenoriz ([bool]$info.ytdlp) "yt-dlp megtalálva, verziója: $($info.ytdlp)"
-          Ellenoriz ($info.ffmpeg -eq $true) "ffmpeg megtalálva"
-          Ellenoriz ("$($info.js)" -match "deno") "JavaScript-futtató: $($info.js)"
-          Ellenoriz ($info.frissites_mod -eq "sajat") "frissítés módja: $($info.frissites_mod) (a mellékelt yt-dlp.exe önmagát frissíti)"
-          Ellenoriz ($info.hordozhato -eq $true) "hordozható mód (a beállítás a program mellé kerül)"
-          Ellenoriz ($info.helyi -eq $true) "helyi mód, jelszó nélkül"
-          Ellenoriz ("$($info.mappa)" -eq $env:MAPPA) "letöltési mappa: $($info.mappa)"
-
-      - name: Parancs összeállítása és új mappa (POST-ok)
-        run: |
+          $ErrorActionPreference = "Stop"
           function Ellenoriz($felt, $uzenet) { if ($felt) { Write-Host "OK   $uzenet" } else { throw "HIBA $uzenet" } }
           function Post($ut, $o) {
             $b = [System.Text.Encoding]::UTF8.GetBytes(($o | ConvertTo-Json -Compress))
             Invoke-RestMethod -Method Post -Uri "$env:CIM$ut" -ContentType "application/json; charset=utf-8" -Body $b
           }
-          $r = Post "/api/parancs" @{ cel = "https://www.youtube.com/@AJChristian_AJC"; nevsablon = "csatorna_listak";
-                                      mennyit = "utolso"; darab = "3"; tartalom = "videok"; formatum = "mp4"; minoseg = "1080" }
-          Write-Host "--- parancs:"; Write-Host $r.parancs
-          Ellenoriz ($r.parancs -match "yt-dlp\.exe") "a mellékelt yt-dlp.exe-t használja"
-          Ellenoriz ($r.parancs -match "--js-runtimes") "a mellékelt deno-t adja át JS-futtatónak"
-          Ellenoriz ($r.parancs -match "--ffmpeg-location") "a mellékelt ffmpeg-et adja át"
-          Ellenoriz ($r.parancs -match "/playlists") "lejátszási listák szerinti mappák: a playlists fület is bejárja"
-          Ellenoriz ($r.parancs -match "--encoding utf-8") "Windows: utf-8 kimenet"
+          function Allapot() { Invoke-RestMethod -Uri "$env:CIM/api/allapot?tol=0" }
+          $CSAT = "https://www.youtube.com/@AJChristian_AJC"
+          $env:PYTHONUNBUFFERED = "1"
+          New-Item -ItemType Directory -Force -Path $env:MAPPA | Out-Null
 
-          $m = Post "/api/ujmappa" @{ szulo = $env:MAPPA; nev = "Próba mappa ékezettel" }
-          Write-Host "--- új mappa: $($m.ut)"
-          Ellenoriz (Test-Path -LiteralPath $m.ut -PathType Container) "az új mappa létrejött a lemezen"
+          Write-Host "::group::Indítás az indit.bat-tal"
+          $p = Start-Process -FilePath "cmd.exe" -PassThru -WorkingDirectory $env:PROG `
+            -ArgumentList "/c", "indit.bat", "--nincs-bongeszo", "--port", "8765", "--mappa", $env:MAPPA `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\indit.out" -RedirectStandardError "$env:RUNNER_TEMP\indit.err"
+          try {
+            $info = $null
+            foreach ($i in 1..60) {
+              try { $info = Invoke-RestMethod -Uri "$env:CIM/api/info" -TimeoutSec 3; break } catch { Start-Sleep -Seconds 1 }
+            }
+            Write-Host "--- indit.bat kimenete:"; Get-Content "$env:RUNNER_TEMP\indit.out" -ErrorAction SilentlyContinue
+            if (-not $info) { throw "A kiszolgáló 60 másodperc alatt nem válaszolt a $env:CIM címen." }
+            Write-Host "--- /api/info:"; $info | ConvertTo-Json -Depth 4
+            Write-Host "::endgroup::"
 
-      - name: Leállítás (taskkill /T) futó yt-dlp mellett
-        run: |
-          function Ellenoriz($felt, $uzenet) { if ($felt) { Write-Host "OK   $uzenet" } else { throw "HIBA $uzenet" } }
-          function Post($ut, $o) {
-            $b = [System.Text.Encoding]::UTF8.GetBytes(($o | ConvertTo-Json -Compress))
-            Invoke-RestMethod -Method Post -Uri "$env:CIM$ut" -ContentType "application/json; charset=utf-8" -Body $b
+            Write-Host "::group::A felület és az /api/info ellenőrzése"
+            $lap = Invoke-WebRequest -Uri "$env:CIM/" -UseBasicParsing
+            Ellenoriz ($lap.StatusCode -eq 200) "a főoldal 200-zal jön"
+            Ellenoriz ($lap.Content -match "ytlet") "a főoldal a ytletöltő felülete"
+            Ellenoriz ($info.verzio -eq "${{ inputs.cimke }}") "verzió: $($info.verzio)"
+            Ellenoriz ([bool]$info.ytdlp) "yt-dlp megtalálva, verziója: $($info.ytdlp)"
+            Ellenoriz ("$($info.ytdlp_ut)" -match "eszkozok\\yt-dlp\.exe$") "a mellékelt yt-dlp.exe-t találta meg: $($info.ytdlp_ut)"
+            Ellenoriz ($info.ffmpeg -eq $true) "ffmpeg megtalálva"
+            Ellenoriz ("$($info.js)" -match "deno") "JavaScript-futtató: $($info.js)"
+            Ellenoriz ($info.frissites_mod -eq "sajat") "frissítés módja: $($info.frissites_mod) (a mellékelt yt-dlp.exe önmagát frissíti)"
+            Ellenoriz ($info.hordozhato -eq $true) "hordozható mód (a beállítás a program mellé kerül)"
+            Ellenoriz ($info.helyi -eq $true) "helyi mód, jelszó nélkül"
+            Ellenoriz ("$($info.mappa)" -eq $env:MAPPA) "letöltési mappa: $($info.mappa)"
+            Write-Host "::endgroup::"
+
+            Write-Host "::group::Parancs összeállítása és új mappa (POST-ok)"
+            $r = Post "/api/parancs" @{ cel = $CSAT; nevsablon = "csatorna_listak"; mennyit = "utolso"; darab = "3";
+                                        tartalom = "videok"; formatum = "mp4"; minoseg = "1080" }
+            Write-Host "--- parancs:"; Write-Host $r.parancs
+            Ellenoriz ($r.parancs -match "yt-dlp\.exe") "a mellékelt yt-dlp.exe-t használja"
+            Ellenoriz ($r.parancs -match "--js-runtimes") "a mellékelt deno-t adja át JS-futtatónak"
+            Ellenoriz ($r.parancs -match "--ffmpeg-location") "a mellékelt ffmpeg-et adja át"
+            Ellenoriz ($r.parancs -match "/playlists") "lejátszási listák szerinti mappák: a playlists fület is bejárja"
+            Ellenoriz ($r.parancs -match "--encoding utf-8") "Windows: utf-8 kimenet"
+            $m = Post "/api/ujmappa" @{ szulo = $env:MAPPA; nev = "Próba mappa ékezettel" }
+            Write-Host "--- új mappa: $($m.ut)"
+            Ellenoriz (Test-Path -LiteralPath $m.ut -PathType Container) "az új mappa létrejött a lemezen"
+            Write-Host "::endgroup::"
+
+            Write-Host "::group::Leállítás (taskkill /T) futó yt-dlp mellett"
+            $r = Post "/api/indit" @{ cel = $CSAT; lista = $true; mennyit = "utolso"; darab = "3"; tartalom = "videok" }
+            Write-Host "indítva: $($r.parancs)"
+            Start-Sleep -Seconds 2
+            $elotte = (Allapot).fut
+            $futo = @(Get-Process -Name "yt-dlp" -ErrorAction SilentlyContinue)
+            Write-Host "leállítás előtt: fut=$elotte, yt-dlp folyamatok: $($futo.Count)"
+            Post "/api/leallit" @{} | Out-Null
+            $all = $null
+            foreach ($i in 1..20) { $all = Allapot; if (-not $all.fut) { break }; Start-Sleep -Seconds 1 }
+            Ellenoriz (-not $all.fut) "a munka leállt a leállítás után (kód: $($all.kod))"
+            Start-Sleep -Seconds 2
+            $maradt = @(Get-Process -Name "yt-dlp" -ErrorAction SilentlyContinue)
+            Ellenoriz ($maradt.Count -eq 0) "nem maradt yt-dlp folyamat (taskkill /T a gyerekfolyamatokat is leállította)"
+            if ($elotte -and $futo.Count -gt 0) { Write-Host "A taskkill /T valóban futó yt-dlp.exe-n lett kipróbálva." }
+            else { Write-Host "::warning::A yt-dlp már a leállítás előtt kilépett, a taskkill ágat ez a futás nem próbálta ki igazán." }
+            Write-Host "::endgroup::"
+
+            Write-Host "::group::Tájékoztató: listázás a futtató gépről (adatközponti IP, a YouTube letilthatja)"
+            try {
+              $r = Post "/api/indit" @{ cel = $CSAT; lista = $true; mennyit = "utolso"; darab = "3"; tartalom = "videok" }
+              $all = $null
+              foreach ($i in 1..150) { $all = Allapot; if (-not $all.fut) { break }; Start-Sleep -Seconds 1 }
+              if ($all.fut) { Post "/api/leallit" @{} | Out-Null; Write-Host "::warning::150 s után sem ért véget, leállítva." }
+              Write-Host "kód=$($all.kod) hibák=$($all.hibak) talált=$($all.talalt_db) js_hiba=$($all.js_hiba)"
+              Write-Host "--- utolsó sorok:"; $all.sorok | Select-Object -Last 25
+              $t = Invoke-RestMethod -Uri "$env:CIM/api/talalt"
+              Write-Host "--- talált videók:"; ($t | ConvertTo-Json -Depth 3)
+              if ($all.kod -ne 0) { Write-Host "::warning::A listázás itt nem sikerült; a GitHub futtató adatközponti IP-jét a YouTube gyakran bot-ellenőrzéssel tiltja. Otthoni gépen ez nem jellemző." }
+            } catch { Write-Host "::warning::A tájékoztató listázás hibával ért véget: $_" }
+            Write-Host "::endgroup::"
           }
-          $r = Post "/api/indit" @{ cel = "https://www.youtube.com/@AJChristian_AJC"; lista = $true; mennyit = "utolso"; darab = "3"; tartalom = "videok" }
-          Write-Host "indítva: $($r.parancs)"
-          Start-Sleep -Seconds 2
-          $elotte = (Invoke-RestMethod -Uri "$env:CIM/api/allapot?tol=0").fut
-          $futo = @(Get-Process -Name "yt-dlp" -ErrorAction SilentlyContinue)
-          Write-Host "leállítás előtt: fut=$elotte, yt-dlp folyamatok: $($futo.Count)"
-          Post "/api/leallit" @{} | Out-Null
-          $all = $null
-          foreach ($i in 1..20) { $all = Invoke-RestMethod -Uri "$env:CIM/api/allapot?tol=0"; if (-not $all.fut) { break }; Start-Sleep -Seconds 1 }
-          Ellenoriz (-not $all.fut) "a munka leállt a leállítás után (kód: $($all.kod))"
-          Start-Sleep -Seconds 2
-          $maradt = @(Get-Process -Name "yt-dlp" -ErrorAction SilentlyContinue)
-          Ellenoriz ($maradt.Count -eq 0) "nem maradt yt-dlp folyamat (taskkill /T a gyerekfolyamatokat is leállította)"
-          if ($elotte -and $futo.Count -gt 0) { Write-Host "A taskkill /T valóban futó yt-dlp.exe-n lett kipróbálva." }
-          else { Write-Host "::warning::A yt-dlp már a leállítás előtt kilépett, a taskkill ágat ez a futás nem próbálta ki igazán." }
-
-      - name: Tájékoztató - listázás a futtató gépről (adatközponti IP, YouTube letilthatja)
-        continue-on-error: true
-        run: |
-          function Post($ut, $o) {
-            $b = [System.Text.Encoding]::UTF8.GetBytes(($o | ConvertTo-Json -Compress))
-            Invoke-RestMethod -Method Post -Uri "$env:CIM$ut" -ContentType "application/json; charset=utf-8" -Body $b
+          finally {
+            Write-Host "::group::Kiszolgáló leállítása, naplók"
+            taskkill /PID $p.Id /T /F 2>$null | Out-Null
+            Start-Sleep -Seconds 1
+            Write-Host "--- indit.out:"; Get-Content "$env:RUNNER_TEMP\indit.out" -ErrorAction SilentlyContinue
+            Write-Host "--- indit.err:"; Get-Content "$env:RUNNER_TEMP\indit.err" -ErrorAction SilentlyContinue
+            Write-Host "--- letöltési mappa:"; Get-ChildItem -Recurse $env:MAPPA -ErrorAction SilentlyContinue | Format-Table FullName, Length
+            Get-ChildItem "$env:MAPPA\naplo\*.log" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name):"; Get-Content $_.FullName | Select-Object -First 40 }
+            Write-Host "::endgroup::"
           }
-          $r = Post "/api/indit" @{ cel = "https://www.youtube.com/@AJChristian_AJC"; lista = $true; mennyit = "utolso"; darab = "3"; tartalom = "videok" }
-          $all = $null
-          foreach ($i in 1..150) { $all = Invoke-RestMethod -Uri "$env:CIM/api/allapot?tol=0"; if (-not $all.fut) { break }; Start-Sleep -Seconds 1 }
-          if ($all.fut) { Post "/api/leallit" @{} | Out-Null; Write-Host "::warning::150 s után sem ért véget, leállítva." }
-          Write-Host "kód=$($all.kod) hibák=$($all.hibak) talált=$($all.talalt_db) js_hiba=$($all.js_hiba)"
-          Write-Host "--- utolsó sorok:"; $all.sorok | Select-Object -Last 25
-          $t = Invoke-RestMethod -Uri "$env:CIM/api/talalt"
-          Write-Host "--- talált videók:"; $t | ConvertTo-Json -Depth 3 | Select-Object -First 1
-          if ($all.kod -ne 0) { Write-Host "::warning::A listázás itt nem sikerült; a GitHub futtató adatközponti IP-jét a YouTube gyakran bot-ellenőrzéssel tiltja. Otthoni gépen ez nem jellemző." }
-
-      - name: Kiszolgáló leállítása, naplók
-        if: always()
-        run: |
-          Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue |
-            ForEach-Object { Write-Host "leállítom a kiszolgálót (PID $($_.OwningProcess))"; taskkill /PID $_.OwningProcess /T /F 2>$null | Out-Null }
-          Write-Host "--- indit.out:"; Get-Content "$env:RUNNER_TEMP\indit.out" -ErrorAction SilentlyContinue
-          Write-Host "--- indit.err:"; Get-Content "$env:RUNNER_TEMP\indit.err" -ErrorAction SilentlyContinue
-          Write-Host "--- letöltési mappa:"; Get-ChildItem -Recurse $env:MAPPA -ErrorAction SilentlyContinue | Format-Table FullName, Length
-          Get-ChildItem "$env:MAPPA\naplo\*.log" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name):"; Get-Content $_.FullName | Select-Object -First 40 }
-          exit 0
 
       - name: Naplók megőrzése
         if: always()
@@ -158,5 +155,6 @@ jobs:
           name: windows-teszt-naplok
           path: |
             ${{ runner.temp }}/indit.out
+            ${{ runner.temp }}/indit.err
             ${{ runner.temp }}/yt/naplo/
           if-no-files-found: ignore
