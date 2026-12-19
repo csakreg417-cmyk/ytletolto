@@ -1,13 +1,16 @@
 # Az androidos alkalmazás fordítása és gépi próbája.
 #  - apk:   a telefonra való APK (arm64 + arm 32 bit), a futás „Artifacts” részéből letölthető
 #  - proba: x86_64-es próbaváltozat Android-emulátoron, az android/proba/emulator_proba.py szerint
+#  - kiadas: csak v-00N címke feltöltésekor, ha a fordítás és a próbák rendben: az APK és a kis zip
+#            a Kiadások közé kerül (a címke nevével)
 # Aláírás: ha a tárolóban be van állítva az ANDROID_KULCSTAR_B64 (és társai) titok, azzal; különben
 # alkalmi kulccsal (az ilyen APK-ra a következő verzió nem telepíthető rá, előbb törölni kell).
 name: Android (fordítás és emulátoros próba)
 
 on:
   push:
-    branches: ["claude/**"]
+    branches: ["main", "claude/**"]
+    tags: ["v-*"]
     paths: ["android/**", "ytletolto_v-*.py", "ytletolto_v-*.html", ".github/workflows/android.yml"]
   workflow_dispatch:
 
@@ -117,3 +120,34 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: python3 android/proba/emulator_proba.py android/app/build/outputs/apk/debug/app-debug.apk
+
+  kiadas:
+    name: Kiadás (APK a Kiadások közé)
+    if: github.ref_type == 'tag'
+    needs: [apk, proba]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ytletolto-android-apk, path: ki }
+      - name: Kis zip (program, felület, indítók, leírás)
+        run: |
+          V="${GITHUB_REF_NAME}"
+          mkdir -p cs/ytletolto
+          cp ytletolto_v-*.py ytletolto_v-*.html indit.bat indit.sh ytletolto.desktop OLVASSEL.txt cs/ytletolto/
+          (cd cs && zip -r -X "../ki/ytletolto_${V}.zip" ytletolto)
+          ls -la ki && sha256sum ki/*
+      - name: Kiadás létrehozása vagy frissítése
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME}"
+          if gh release view "$V" > /dev/null 2>&1; then
+            gh release upload "$V" ki/* --clobber
+          else
+            gh release create "$V" ki/* --verify-tag --title "ytletöltő $V" --notes-file "android/kiadas_${V}.md"
+          fi
+          gh release view "$V" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'
