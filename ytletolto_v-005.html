@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ytletöltő</title>
-<!-- ytletöltő v-004 kezelőfelület – a ytletolto_v-004.py szolgálja ki. Claude (Anthropic), 2026-12-08 -->
+<!-- ytletöltő v-005 kezelőfelület – a ytletolto_v-005.py szolgálja ki. Claude (Anthropic), 2026-12-19 -->
 <style>
 :root {
   --lap: #E4E8F1;
@@ -214,6 +214,7 @@ body {
 .ablak-lista .nincs { padding: .6rem .8rem; color: var(--halvany); }
 .ablak-gombok { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-top: 1.1rem; }
 .gomb.kicsi { height: 2.9rem; padding: 0 1rem; font-size: 1rem; }
+a.gomb { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; justify-self: start; }
 .ablak-uj { margin-top: .6rem; align-items: center; }
 .ablak-uj .szoveggomb { margin-left: .25rem; }
 .mappa .szoveggomb { margin-left: .5rem; }
@@ -253,7 +254,7 @@ body {
 
   <section class="kozep" id="fajlmod" hidden>
     <h2>Előbb indítsd el a programot</h2>
-    <p>Ez a felület a Python programmal együtt működik. A terminálban futtasd: <code>python ytletolto_v-004.py</code> (Windowson elég az <code>indit.bat</code>), és magától megnyílik a böngészőben.
+    <p>Ez a felület a Python programmal együtt működik. A terminálban futtasd: <code>python ytletolto_v-005.py</code> (Windowson elég az <code>indit.bat</code>), és magától megnyílik a böngészőben.
       Részletek az <code>OLVASSEL.txt</code> fájlban.</p>
   </section>
 
@@ -363,6 +364,10 @@ body {
           </select>
           <small class="segit">A Chrome-féle böngészők Linuxon a kulcstartóval titkosítják a sütiket. Ha „nem találja a kulcsot”, itt válaszd ki, melyikkel.</small>
         </label>
+        <div class="mezo" id="androidbelepes" hidden>Belépés korhatáros videókhoz
+          <a class="gomb kicsi" id="ytbelepes" href="ytl://belepes">Belépés a YouTube-ra</a>
+          <small class="segit">Megnyílik a YouTube belépőoldala; belépés után a program megjegyzi a belépést (sütifájl az alkalmazás saját, más által nem olvasható mappájában). Külön, erre szánt Google-fiók ajánlott. A belépés törléséhez ürítsd ki az alábbi mezőt.</small>
+        </div>
         <label class="mezo" id="sutifajlmezo" hidden>Vagy sütifájl (cookies.txt)
           <input type="text" id="sutifajl" placeholder="/ahol/a/cookies.txt – böngészőkiegészítő exportja" autocomplete="off" spellcheck="false">
         </label>
@@ -462,6 +467,12 @@ body {
         <strong>Frissítés</strong> gombbal egy kattintással frissül (a program mellé tett yt-dlp-nél);
         csomagkezelővel telepítettnél kiírja a parancsot. A YouTube gyakran változtat, ezért ha a
         letöltés a lejátszó védelme miatt hibázik, a program szól, hogy frissíts.</li>
+      <li id="sugoandroid" hidden><strong>Telefonon:</strong> a YouTube alkalmazásban a videó vagy csatorna
+        <strong>Megosztás</strong> gombjával, a ytletöltőt választva a link ide kerül. A letöltés a háttérben,
+        kikapcsolt képernyővel is megy (értesítés mutatja); kilépni az értesítés <strong>Kilépés</strong>
+        gombjával lehet. A kész fájl a <strong>Megnyitás</strong> linkkel indul a telefon lejátszójában.
+        Korhatáros videóhoz a <strong>Belépés a YouTube-ra</strong> gomb kell, a böngésző-sütis menü
+        telefonon nincs.</li>
       <li>Ha a fejlécben pirosan hiányzik a <strong>yt-dlp</strong>, az <strong>ffmpeg</strong> vagy a
         <strong>deno</strong>, azt telepíteni kell, vagy a program mellé tenni: lásd az
         <code>OLVASSEL.txt</code> fájlt a program mappájában.</li>
@@ -799,8 +810,8 @@ body {
     $('mido').textContent = s.fut && h.eta && h.eta !== 'Unknown' ? 'még ' + h.eta : '';
     if (s.js_hiba && !szalagMutatva) szalag('A YouTube lecserélte a lejátszóját, és ez a yt-dlp már nem tudja feloldani a védelmét. Frissítsd a yt-dlp-t, aztán indítsd újra a letöltést.', true);
     else if (s.suti_hiba && !szalagMutatva) szalag('A böngésző sütijeit nem sikerült kiolvasni. ' + (info.windows ? 'Windowson a Chrome-féle böngészőkét a yt-dlp nem tudja megfejteni: használj Firefoxot vagy sütifájlt.' : info.linux ? 'Linuxon válaszd ki a „Kulcstartó” menüben, melyikkel titkosít a böngésző, és nézd meg, hogy beléptél-e a YouTube-ra.' : 'Nézd meg, hogy a böngésző telepítve van-e, és beléptél-e a YouTube-ra.'), false);
-    else if (s.korhatar && !szalagMutatva) szalag('Korhatáros videó: a YouTube csak bejelentkezve adja ki. Állítsd be a „Belépés böngésző-sütivel” menüt (vagy adj meg sütifájlt), és indítsd újra.', false);
-    else if (s.bot && !szalagMutatva) szalag('A YouTube bot-ellenőrzést kér. Adatközponti vagy VPN-címről gyakori, otthoni hálózatról ritka. Segíthet a böngésző-süti, vagy várj egy kicsit, és próbáld újra.', false);
+    else if (s.korhatar && !szalagMutatva) szalag(info.android ? 'Korhatáros videó: a YouTube csak bejelentkezve adja ki. Nyomd meg a „Belépés a YouTube-ra” gombot, lépj be, és indítsd újra.' : 'Korhatáros videó: a YouTube csak bejelentkezve adja ki. Állítsd be a „Belépés böngésző-sütivel” menüt (vagy adj meg sütifájlt), és indítsd újra.', false);
+    else if (s.bot && !szalagMutatva) szalag('A YouTube bot-ellenőrzést kér. Adatközponti vagy VPN-címről gyakori, otthoni hálózatról ritka. ' + (info.android ? 'Segíthet a „Belépés a YouTube-ra”,' : 'Segíthet a böngésző-süti,') + ' vagy várj egy kicsit, és próbáld újra.', false);
     $('monitor').classList.toggle('fut', !!s.fut);
     $('leallit').hidden = !s.fut;
     $('indit').disabled = $('listaz').disabled = $('mappavalt').disabled = !!s.fut;
@@ -828,9 +839,11 @@ body {
       const nap = new Date(f.ido * 1000).toLocaleDateString('hu-HU');
       adat.textContent = [resz.join('/'), meret(f.meret), nap].filter(Boolean).join(', ');
       const muv = document.createElement('div'); muv.className = 'f-muvelet';
-      if (!info.helyi) {
+      if (!info.helyi || info.android) {   // telefonon az alkalmazás nyitja meg a lejátszóban
         const a = document.createElement('a');
-        a.href = '/fajl?ut=' + encodeURIComponent(f.ut); a.download = ''; a.textContent = 'Letöltés a gépemre';
+        a.href = '/fajl?ut=' + encodeURIComponent(f.ut);
+        if (info.android) a.textContent = 'Megnyitás';
+        else { a.download = ''; a.textContent = 'Letöltés a gépemre'; }
         muv.append(a);
       }
       const t = document.createElement('button');
@@ -909,13 +922,26 @@ body {
     await fejlec();
     if (!info.ellenorizve) setTimeout(fejlec, 10000);   // az induláskori ellenőrzés a háttérben fut, pár mp múlva megjön
     $('mappa').textContent = info.mappa;
-    $('sutimezo').hidden = !info.helyi;
+    $('sutimezo').hidden = !info.helyi || info.android;   // telefonon a böngésző sütijei nem olvashatók
+    $('androidbelepes').hidden = !info.android;
+    $('sugoandroid').hidden = !info.android;
+    if (info.android) $('sutifajl').placeholder = 'a „Belépés a YouTube-ra” gomb tölti ki';
     $('mappavalt').hidden = !info.helyi;
     korabbiak(info.korabbi || []);
-    $('kilepes').hidden = !info.jelszo;
+    $('kilepes').hidden = !info.jelszo || info.android;   // az alkalmazás maga lép be, nincs miből kilépni
     mutat('app');
-    visszatolt(); igazit(); elonezet(); fajlok(); figyel();
+    visszatolt();
+    const megosztott = /^#cel=(.+)$/.exec(location.hash);   // az alkalmazás így adja át a megosztott linket
+    if (megosztott) {
+      try { $('cel').value = decodeURIComponent(megosztott[1]); } catch (e) { /* marad a régi */ }
+      history.replaceState(null, '', location.pathname);
+    }
+    igazit(); elonezet(); fajlok(); figyel();
   }
+
+  // Az androidos alkalmazás hívja: megosztott link, illetve a belépés után a sütifájl útja.
+  window.ytlCel = url => { $('cel').value = String(url); igazit(); elonezet(); window.scrollTo(0, 0); };
+  window.ytlSutifajl = ut => { $('sutifajl').value = String(ut); igazit(); ment(); elonezet(); };
 
   $('urlap').addEventListener('submit', e => { e.preventDefault(); indit(false); });
   $('listaz').addEventListener('click', () => indit(true));

@@ -11,21 +11,21 @@ echo ytletolto indul...
 
 if exist "python\python.exe" (
     echo Hordozhato Python a program mellett.
-    "python\python.exe" ytletolto_v-004.py %*
+    "python\python.exe" ytletolto_v-005.py %*
     goto vege
 )
 
 py -3 -c "import sys" >nul 2>nul
 if not errorlevel 1 (
     echo Telepitett Python ^(py indito^).
-    py -3 ytletolto_v-004.py %*
+    py -3 ytletolto_v-005.py %*
     goto vege
 )
 
 python -c "import sys" >nul 2>nul
 if not errorlevel 1 (
     echo Telepitett Python.
-    python ytletolto_v-004.py %*
+    python ytletolto_v-005.py %*
     goto vege
 )
 

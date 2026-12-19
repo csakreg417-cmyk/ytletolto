@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
+# a fordításkor letöltött friss yt-dlp (enélkül a Python-csomagban lévő kerül az alkalmazásba)
+app/src/main/res/raw/ytdlp

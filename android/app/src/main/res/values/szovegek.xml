@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nev">ytletöltő</string>
+    <string name="belepes">Belépés a YouTube-ra</string>
+    <color name="piros">#C4302B</color>
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/piros</item>
+        <item name="android:colorAccent">@color/piros</item>
+        <item name="android:statusBarColor">#8E1F1B</item>
+    </style>
+</resources>

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""ytletöltő v-004 – webes kezelőfelület a yt-dlp-hez.
+"""ytletöltő v-005 – webes kezelőfelület a yt-dlp-hez.
 
 Indítás a saját gépen (megnyitja a böngészőt):
-    python ytletolto_v-004.py
+    python ytletolto_v-005.py
 
 Indítás felhőben / szerveren (jelszó kötelező):
-    YTL_JELSZO="valami-hosszu-jelszo" python ytletolto_v-004.py --host 0.0.0.0 --port 8080
+    YTL_JELSZO="valami-hosszu-jelszo" python ytletolto_v-005.py --host 0.0.0.0 --port 8080
 
 Terminálból, felület nélkül (induláskor megnézi, van-e újabb yt-dlp, és a mellé tettet frissíti):
-    python ytletolto_v-004.py @csatornanev --utolso 10 --formatum mp3
+    python ytletolto_v-005.py @csatornanev --utolso 10 --formatum mp3
 
 Csak a Python beépített moduljait használja. Kell hozzá: yt-dlp, ffmpeg (YouTube-hoz deno is).
 Felhasználói leírás: a mellette lévő OLVASSEL.txt.
@@ -18,7 +18,10 @@ Hordozható: a beállításait a mellette lévő ytletolto.json fájlban tartja,
 yt-dlp, az ffmpeg vagy a deno ott van mellette (vagy az "eszkozok" almappában),
 azt használja a gépre telepített helyett. Linuxon és Windowson is fut.
 
-Készítette: Claude (Anthropic) – 2026-12-02, v-003: 2026-12-04, v-004: 2026-12-08
+Androidon az alkalmazás (android/ mappa) ugyanezt a programot futtatja a mellékelt Pythonnal:
+YTL_ANDROID=1, YTL_PYTHON (ezzel indítja a yt-dlp-t), YTL_ALAP_MAPPA, YTL_STDIN_FIGYEL.
+
+Készítette: Claude (Anthropic) – 2026-12-02, v-003: 2026-12-04, v-004: 2026-12-08, v-005: 2026-12-19
 """
 
 import argparse
@@ -43,7 +46,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
 
-VERZIO = "v-004"
+VERZIO = "v-005"
 HTML_FAJL = Path(__file__).with_suffix(".html")
 HELYI_NEVEK = {"127.0.0.1", "localhost", "::1"}
 PROG = Path(__file__).resolve().parent
@@ -77,15 +80,21 @@ class Beallitas:
         self.mappa = Path(mappa).expanduser().resolve()
         self.jelszo = jelszo or ""
         self.helyi = host in HELYI_NEVEK
+        self.android = bool(os.environ.get("YTL_ANDROID"))
         self.ytdlp = (os.environ.get("YTL_YTDLP") or mellette("yt-dlp", "yt-dlp_linux")
                       or shutil.which("yt-dlp"))
+        # Androidon az alkalmazás adatmappájából nem indítható program, csak a mellékelt Python:
+        # a yt-dlp (Python-csomag egy fájlban) ezzel az értelmezővel fut.
+        self.ytdlp_elotag = [os.environ["YTL_PYTHON"]] if os.environ.get("YTL_PYTHON") else []
         self.ffmpeg_helyi = mellette("ffmpeg")
         self.ffmpeg = bool(self.ffmpeg_helyi or shutil.which("ffmpeg"))
         # A YouTube-hoz JavaScript-futtató kell. A deno magától működik,
         # a node-ot és a bunt külön engedélyezni kell a yt-dlp-nek.
-        deno = mellette("deno")
+        deno, qjs = mellette("deno"), mellette("qjs")
         if deno:
             self.js_nev, self.js_kapcsolo = "deno", "deno:" + deno
+        elif qjs:   # QuickJS: kicsi, ezt viszi magával az androidos alkalmazás
+            self.js_nev, self.js_kapcsolo = "quickjs", "quickjs:" + qjs
         else:
             self.js_nev = next((n for n in ("deno", "node", "bun") if shutil.which(n)), None)
             self.js_kapcsolo = self.js_nev if self.js_nev in ("node", "bun") else None
@@ -104,11 +113,17 @@ class Beallitas:
     def kulcstarto(self, bongeszo):
         return self.kulcstartok().get(bongeszo)
 
+    def ytdlp_parancs(self):
+        """A yt-dlp indítása listaként (Androidon elé kerül a mellékelt Python)."""
+        return self.ytdlp_elotag + [self.ytdlp or "yt-dlp"]
+
     def _frissites_mod(self):
         """Hogyan frissíthető a yt-dlp: "sajat" (maga frissíti magát), "pacman", "pip" vagy "kezi"."""
         if not self.ytdlp:
             return "kezi"
         p = Path(self.ytdlp)
+        if self.ytdlp_elotag:   # saját Pythonnal futtatott, egyfájlos yt-dlp: az is frissíti magát
+            return "sajat" if os.access(p, os.W_OK) and os.access(p.parent, os.W_OK) else "kezi"
         try:
             with open(p, "rb") as f:
                 szkript = f.read(2) == b"#!"
@@ -151,7 +166,7 @@ class Beallitas:
         if self.frissites_mod != "sajat":
             raise Hiba("Ezt a yt-dlp-t nem a program frissíti (csomagkezelővel telepített).")
         try:
-            ki = subprocess.run([self.ytdlp, "-U"], capture_output=True, text=True,
+            ki = subprocess.run(self.ytdlp_parancs() + ["-U"], capture_output=True, text=True,
                                 encoding="utf-8", errors="replace", timeout=240)
         except subprocess.TimeoutExpired:
             raise Hiba("A frissítés túl sokáig tartott (nincs internet?).")
@@ -166,14 +181,16 @@ class Beallitas:
         if not self.ytdlp:
             return None
         try:
-            ki = subprocess.run([self.ytdlp, "--version"], capture_output=True,
-                                text=True, timeout=20)
+            ki = subprocess.run(self.ytdlp_parancs() + ["--version"], capture_output=True,
+                                text=True, timeout=90, stdin=subprocess.DEVNULL)
             return ki.stdout.strip() or None
         except Exception:
             return None
 
 
 def alap_mappa():
+    if os.environ.get("YTL_ALAP_MAPPA"):   # Android: az alkalmazás mondja meg, hova írhat
+        return Path(os.environ["YTL_ALAP_MAPPA"])
     try:
         ki = subprocess.run(["xdg-user-dir", "VIDEOS"], capture_output=True,
                             text=True, timeout=3).stdout.strip()
@@ -350,14 +367,16 @@ def parancs(o, cfg):
     if not isinstance(o, dict):
         raise Hiba("Hibás kérés.")
     linkek, csatorna = celok(o)
-    a = [cfg.ytdlp or "yt-dlp", "--ignore-config", "--newline", "--color", "never",
-         "--ignore-errors", "--no-overwrites"]
+    a = cfg.ytdlp_parancs() + ["--ignore-config", "--newline", "--color", "never",
+                               "--ignore-errors", "--no-overwrites"]
     if cfg.js_kapcsolo:
         a += ["--js-runtimes", cfg.js_kapcsolo]
     if cfg.ffmpeg_helyi:
         a += ["--ffmpeg-location", str(Path(cfg.ffmpeg_helyi).parent)]
     if os.name == "nt":   # Windowson így jönnek át jól az ékezetek a naplóba
         a += ["--encoding", "utf-8"]
+    if cfg.android:   # a telefon közös tárhelye nem enged : ? " * < > | jelet a fájlnévben
+        a.append("--windows-filenames")
 
     lista = bool(o.get("lista"))
     mennyit = valaszt(o, "mennyit", ("mind", "utolso", "datum"), "mind")
@@ -386,6 +405,8 @@ def parancs(o, cfg):
     # Belépés: sütifájl (Netscape formátum, böngészőkiegészítő exportálja) vagy a böngésző saját sütijei.
     sutifajl = str(o.get("sutifajl") or "").strip()
     suti = valaszt(o, "suti", SUTI, "nincs")
+    if cfg.android:   # telefonon más alkalmazás (böngésző) adatai nem olvashatók, csak sütifájl megy
+        suti = "nincs"
     if (sutifajl or suti != "nincs") and not cfg.helyi:
         raise Hiba("Böngésző-sütit vagy sütifájlt csak a saját gépeden futtatva lehet használni.")
     if sutifajl:
@@ -903,7 +924,8 @@ def kezelo_osztaly(cfg, munka, belepesek, tarolo):
                         "js": cfg.js_nev, "mappa": str(cfg.mappa), "helyi": cfg.helyi,
                         "jelszo": bool(cfg.jelszo), "urlap": tarolo.urlap(),
                         "korabbi": tarolo.korabbi(), "hordozhato": tarolo.hordozhato,
-                        "linux": sys.platform.startswith("linux"), "windows": os.name == "nt",
+                        "linux": sys.platform.startswith("linux") and not cfg.android,
+                        "windows": os.name == "nt", "android": cfg.android,
                         "kulcstartok": cfg.kulcstartok()})
                 if u.path == "/api/talalt":
                     return self._json(munka.talalt_lista(cfg))
@@ -1110,11 +1132,17 @@ def main():
         sys.exit("Nem a saját gépen (--host) csak jelszóval indul el.\n"
                  "Állíts be egyet:  YTL_JELSZO=\"hosszu-jelszo\" python "
                  f"{Path(__file__).name} --host {a.host}")
-    cfg.mappa.mkdir(parents=True, exist_ok=True)
+    try:
+        cfg.mappa.mkdir(parents=True, exist_ok=True)
+    except OSError as e:   # pl. Androidon visszavont tárhely-engedély: az alapmappával megy tovább
+        print(f"A mentési mappa nem használható ({cfg.mappa}): {e.strerror or e}")
+        cfg.mappa = Path(alap_mappa()).expanduser().resolve()
+        cfg.mappa.mkdir(parents=True, exist_ok=True)
     cfg.ellenoriz()   # háttérben: van-e újabb yt-dlp
 
     # Ha a port foglalt (pl. fut még egy előző példány), a következő tízet próbálja.
-    kezelo = kezelo_osztaly(cfg, Munka(), Belepesek(), tarolo)
+    munka = Munka()
+    kezelo = kezelo_osztaly(cfg, munka, Belepesek(), tarolo)
     szerver = None
     for port in range(a.port, a.port + 10):
         try:
@@ -1132,6 +1160,19 @@ def main():
         print("Figyelem: a yt-dlp nincs telepítve (sudo pacman -S yt-dlp ffmpeg).")
     if cfg.helyi and not a.nincs_bongeszo:
         threading.Timer(0.6, webbrowser.open, [cim]).start()
+    if os.environ.get("YTL_STDIN_FIGYEL"):
+        # Az indító alkalmazás nyitva tartja a bemenetet; ha bezárja (vagy megszűnik), a program
+        # a futó letöltéssel együtt leáll, nem marad árván a háttérben.
+        def szulo_figyel():
+            try:
+                while sys.stdin.buffer.read(4096):
+                    pass
+            except (OSError, ValueError):
+                pass
+            munka.leallit()
+            time.sleep(0.5)
+            os._exit(0)
+        threading.Thread(target=szulo_figyel, daemon=True).start()
     try:
         szerver.serve_forever()
     except KeyboardInterrupt:
