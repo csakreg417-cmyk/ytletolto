@@ -11,7 +11,7 @@ val kulcstar: String? = System.getenv("YTL_KULCSTAR")
 
 android {
     namespace = "io.github.csakreg417.ytletolto"
-    compileSdk = 35
+    compileSdk = 36   // a mellékelt csomagok ennyit kérnek; a célverzió (targetSdk) ettől független
 
     defaultConfig {
         applicationId = "io.github.csakreg417.ytletolto"
@@ -76,6 +76,7 @@ tasks.named("preBuild") { dependsOn(progMasol) }
 
 dependencies {
     // Csak natív csomagok, kód nincs bennük: Python 3.14 + QuickJS + yt-dlp, illetve ffmpeg + ffprobe.
-    implementation("io.github.deniscerri:ytdlnis_packages.python:3.14.10")
-    implementation("io.github.deniscerri:ytdlnis_packages.ffmpeg:9.0.2")
+    // A csomagok által behúzott AndroidX-könyvtárak nem kellenek (az alkalmazás nem használja őket).
+    implementation("io.github.deniscerri:ytdlnis_packages.python:3.14.10") { isTransitive = false }
+    implementation("io.github.deniscerri:ytdlnis_packages.ffmpeg:9.0.2") { isTransitive = false }
 }
