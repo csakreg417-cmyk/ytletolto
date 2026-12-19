@@ -219,16 +219,13 @@ def main():
     ell(ki.strip() == "42", f"a QuickJS fut és számol: {ki!r}")
     py = qjs.replace("libqjs.so", "libpython.so")
     adatok = f"/data/data/{PKG}"
-    ki = adb("shell", f"run-as {PKG} env LD_LIBRARY_PATH={adatok}/no_backup/csomag/python/usr/lib "
-                      f"PYTHONHOME={adatok}/no_backup/csomag/python/usr HOME={adatok}/files/otthon "
-                      f"{py} {adatok}/files/ytdlp/yt-dlp -v --js-runtimes quickjs:{adatok}/files/prog/eszkozok/qjs "
-                      f"--ffmpeg-location {adatok}/files/prog/eszkozok --version", idokorlat=120)
-    print(ki)
-    ki = adb("shell", f"run-as {PKG} env LD_LIBRARY_PATH={adatok}/no_backup/csomag/python/usr/lib:{adatok}/no_backup/csomag/ffmpeg/usr/lib "
+    # Ugyanazzal a környezettel, ahogy az alkalmazás indítja (sh -c: az útvonalban lévő = jel miatt nem env).
+    ki = adb("shell", f"run-as {PKG} sh -c '"
+                      f"LD_LIBRARY_PATH={adatok}/no_backup/csomag/python/usr/lib:{adatok}/no_backup/csomag/ffmpeg/usr/lib "
                       f"PYTHONHOME={adatok}/no_backup/csomag/python/usr HOME={adatok}/files/otthon "
                       f"SSL_CERT_FILE={adatok}/no_backup/csomag/python/usr/etc/tls/cert.pem "
                       f"{py} {adatok}/files/ytdlp/yt-dlp -v --ignore-config --js-runtimes quickjs:{adatok}/files/prog/eszkozok/qjs "
-                      f"--ffmpeg-location {adatok}/files/prog/eszkozok --simulate http://10.0.2.2:8000/x.mp4", idokorlat=180)
+                      f"--ffmpeg-location {adatok}/files/prog/eszkozok --simulate http://10.0.2.2:8000/x.mp4'", idokorlat=180)
     print("\n".join(s for s in ki.splitlines() if s.startswith("[debug]")))
     ell(re.search(r"JS runtimes: .*quickjs", ki), "a yt-dlp felismeri a QuickJS-t JS-futtatóként")
     ell(re.search(r"exe versions: .*ffmpeg \S+.*ffprobe", ki), "a yt-dlp felismeri az ffmpeg-et és az ffprobe-ot")
@@ -303,6 +300,8 @@ def main():
 
     csoport("Fájl megnyitása a felületről")
     try:
+        js("location.reload()")   # a próba letöltései nem a felületről indultak: újratöltve látja őket
+        time.sleep(4)
         js("window.scrollTo(0, document.body.scrollHeight)")
         time.sleep(1)
         kep("fajlok")

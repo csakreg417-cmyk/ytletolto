@@ -1,4 +1,4 @@
-ytletöltő v-004 – YouTube-letöltő kezelőfelülettel
+ytletöltő v-005 – YouTube-letöltő kezelőfelülettel
 ==================================================
 
 MI EZ?
@@ -20,23 +20,27 @@ Mire képes:
   - látszik a haladás, a kész fájlok listája, a fájlok onnan törölhetők,
   - megjegyzi a beállításaidat és az utolsó 15 linket.
 
-KÉT VÁLTOZATBAN LÉTEZIK
------------------------
-  ytletolto_v-004_windows-hordozhato.zip  (kb. 250 MB)
+TÖBB VÁLTOZATBAN LÉTEZIK
+------------------------
+  ytletolto_v-005_windows-hordozhato.zip  (kb. 250 MB)
       64 bites Windows 10/11-re. SEMMIT NEM KELL TELEPÍTENI: benne van a Python
       (a "python" mappában), a yt-dlp, az ffmpeg és a deno (az "eszkozok" mappában).
       Kicsomagolod bárhova (pendrive-ra is), és dupla kattintás az indit.bat fájlra.
       Ha ezt kaptad, a következő "MI KELL HOZZÁ?" részt átugorhatod.
-  ytletolto_v-004_linux-hordozhato.zip  (kb. 200 MB)
+  ytletolto_v-005_linux-hordozhato.zip  (kb. 200 MB)
       64 bites Linuxra (bármely mai disztribúció). A python3 szinte minden Linuxon
       megvan; a yt-dlp, az ffmpeg és a deno Linux-változata benne van az "eszkozok"
       mappában, telepíteni nem kell. Kicsomagolás után dupla kattintás az indit.sh
       fájlra (vagy terminálból ./indit.sh).
-  ytletolto_v-004.zip  (kb. 100 kB)
+  ytletolto_v-005.zip  (kb. 100 kB)
       Bármely rendszerre (Linux, Mac, Windows), de a Pythont és az eszközöket
       neked kell telepítened vagy mellé tenned, lásd lent.
   A Windows- és a Linux-csomag egy mappába is kicsomagolható (pl. pendrive-ra):
   a program mindig a saját rendszerének való eszközt választja.
+  ytletolto_v-005_android.apk  (kb. 90 MB)
+      Android telefonra, táblagépre (Android 7 vagy újabb). Alkalmazásként települ,
+      semmi mást nem kell hozzá: benne van a Python, a yt-dlp, az ffmpeg és a QuickJS.
+      Lásd lent: "ANDROID (TELEFON, TÁBLAGÉP)".
 
 MI KELL HOZZÁ?
 --------------
@@ -147,9 +151,9 @@ A felületen a Súgó gomb ugyanezt röviden elmondja.
 
 TERMINÁLBÓL, FELÜLET NÉLKÜL (haladóknak)
 ----------------------------------------
-  python3 ytletolto_v-004.py "https://www.youtube.com/watch?v=..."
-  python3 ytletolto_v-004.py @csatornanev --utolso 10 --formatum mp3
-  python3 ytletolto_v-004.py --help        (minden kapcsoló)
+  python3 ytletolto_v-005.py "https://www.youtube.com/watch?v=..."
+  python3 ytletolto_v-005.py @csatornanev --utolso 10 --formatum mp3
+  python3 ytletolto_v-005.py --help        (minden kapcsoló)
 Ez ütemezett (pl. heti) letöltéshez jó. Induláskor megnézi, van-e újabb yt-dlp: a program
 mellé tettet magától frissíti, a csomagkezelővel telepítettnél kiírja a parancsot.
 Kikapcsolás: --nincs-frissites.  Példa heti futtatásra (cron, vasárnap 3:00):
@@ -157,8 +161,46 @@ Kikapcsolás: --nincs-frissites.  Példa heti futtatásra (cron, vasárnap 3:00)
 
 MÁS GÉPRŐL ELÉRHETŐ SZERVERKÉNT (haladóknak)
 --------------------------------------------
-  YTL_JELSZO="hosszu-jelszo" python3 ytletolto_v-004.py --host 0.0.0.0 --port 8080 --mappa /ahova/mentse
+  YTL_JELSZO="hosszu-jelszo" python3 ytletolto_v-005.py --host 0.0.0.0 --port 8080 --mappa /ahova/mentse
 Jelszó nélkül külső címen nem indul el. Ilyenkor a mappa csak a kapcsolóval állítható.
+
+ANDROID (TELEFON, TÁBLAGÉP)
+---------------------------
+Ugyanez a program és ugyanez a felület, alkalmazásba csomagolva. Android 7 vagy újabb kell.
+
+Telepítés:
+  1. Töltsd le a telefonra a ytletolto_v-005_android.apk fájlt, és nyisd meg.
+  2. A telefon megkérdezi, engedélyezed-e a telepítést ebből a forrásból (böngésző vagy
+     fájlkezelő): engedélyezd. Az alkalmazás nincs a Play Áruházban, ezért kell ez a lépés;
+     a Play Protect figyelmeztethet, hogy ismeretlen a fejlesztő.
+  3. Első indításkor két kérdést kapsz:
+     - Értesítések: engedélyezd, ez mutatja a letöltés állását, és innen lehet kilépni.
+     - Tárhely: a "Hozzáférés az összes fájlhoz" engedéllyel bármelyik mappába (SD-kártyára
+       is) menthetsz. Nélküle is működik, akkor a Letöltések/ytletolto mappába ment.
+     Az első indítás fél percig is eltarthat (kicsomagolja a mellékelt programokat).
+
+Használat:
+  - A YouTube alkalmazásban a videó vagy csatorna "Megosztás" gombja, ott a ytletöltő:
+    a link a letöltő mezőjébe kerül. Kézzel is beírható vagy beilleszthető.
+  - A letöltés a háttérben, kikapcsolt képernyővel is megy; az állását értesítés mutatja.
+  - Kilépés: az értesítés "Kilépés" gombja. A Vissza gomb csak háttérbe teszi.
+  - A kész fájl a lista "Megnyitás" linkjével indul a telefon lejátszójában; a fájlok a
+    telefon fájlkezelőjében is ott vannak (alapból: Letöltések/ytletolto).
+  - Korhatáros videóhoz: "Belépés a YouTube-ra" gomb. Megnyílik a YouTube belépőoldala;
+    belépés után "Kész". A belépést az alkalmazás a saját, más alkalmazás által nem
+    olvasható mappájában jegyzi meg. Külön, erre szánt Google-fiók ajánlott.
+  - A yt-dlp a fejléc "Frissítés" gombjával frissül, ahogy számítógépen.
+
+Jó tudni:
+  - Hosszú, több órás letöltésnél a telefon akkumulátor-kímélése megszakíthatja a
+    hálózatot. Ilyenkor tedd töltőre, vagy a Beállítások > Alkalmazások > ytletöltő >
+    Akkumulátor alatt válaszd a "Korlátlan" használatot.
+  - A fájlnevekben a : ? " * < > | jelek helyett hasonló kinézetű jelek lesznek, mert a
+    telefon közös tárhelye ezeket nem engedi.
+  - A felületet csak maga az alkalmazás éri el: minden indításkor új, véletlen jelszóval
+    védi, más alkalmazás a telefonon nem tud letöltést indítani vagy fájlt törölni.
+  - Új verzió telepítése: ha a telefon azt írja, hogy az alkalmazás nem telepíthető
+    (más aláírás), előbb töröld a régit. A letöltött fájlok megmaradnak, a beállítások nem.
 
 GYAKORI GONDOK
 --------------
@@ -178,8 +220,8 @@ GYAKORI GONDOK
 
 FÁJLOK A MAPPÁBAN
 -----------------
-  ytletolto_v-004.py     a program
-  ytletolto_v-004.html   a felület (a program szolgálja ki, ne nyisd meg külön)
+  ytletolto_v-005.py     a program
+  ytletolto_v-005.html   a felület (a program szolgálja ki, ne nyisd meg külön)
   indit.bat              indító Windowsra (dupla kattintás)
   indit.sh               indító Linuxra/Macre (dupla kattintás vagy ./indit.sh)
   ytletolto.desktop      Linuxos alkalmazásindító-bejegyzés (dupla kattintásra is indul)
@@ -190,6 +232,7 @@ FÁJLOK A MAPPÁBAN
   OLVASSEL.txt           ez a leírás
   ytletolto.json         a beállításaid (első indításkor jön létre)
   naplo/                 a fejlesztés jegyzetei verziónként
+  android/               (csak a forrásban) az androidos alkalmazás forrása
 
 Csak saját használatra, olyan tartalomhoz, amelynek letöltésére jogosult vagy.
-Készítette: Claude (Anthropic), 2026-12-04.
+Készítette: Claude (Anthropic), 2026-12-04; Android: 2026-12-19.
