@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
@@ -88,6 +89,8 @@ class FoAblak : Activity() {
         keret.addView(tabla, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(keret)
 
+        // Csak a fejlesztői (próba) változatban: a gépi próba így éri el a felületet.
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.webChromeClient = WebChromeClient()   // a felület megerősítő ablakaihoz (pl. törlés)

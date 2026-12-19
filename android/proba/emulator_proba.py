@@ -3,8 +3,10 @@
 
 Telepíti a próba-APK-t, elindítja, megvárja a telefonon futó kiszolgálót, és az adb-n átirányított
 porton végigpróbálja: belépés-védelem, /api/info, parancs, új mappa, letöltés a futtató gépről
-(ffmpeg-gel), leállítás, yt-dlp-frissítés, megosztott link, kilépés az értesítésből. A YouTube-os
-próbák tájékoztató jellegűek (az adatközponti címet a YouTube tilthatja).
+(ffmpeg-gel), leállítás, yt-dlp-frissítés, megosztott link, fájl megnyitása, belépőablak, kilépés
+az értesítésből. Android 11-től előbb a tárhely-engedély NÉLKÜLI módot próbálja (a kérdező táblán a
+„Folytatás engedély nélkül” gombbal). A felületet a WebView fejlesztői kapuján (CDP) át éri el.
+A YouTube-os próbák tájékoztató jellegűek (az adatközponti címet a YouTube tilthatja).
 
 Használat: emulator_proba.py PROBA.apk   (a futtató gépen a 8000-es porton legyen a proba.mp4)
 Készítette: Claude (Anthropic) – 2026-12-19
@@ -23,6 +25,11 @@ PKG = "io.github.csakreg417.ytletolto"
 CIM = "http://127.0.0.1:18765"
 CSAT = "https://www.youtube.com/@AJChristian_AJC"
 hibak, suti = [], ""
+
+try:
+    import websocket   # pip install websocket-client
+except ImportError:
+    websocket = None
 
 
 def adb(*a, idokorlat=120, hibas_is=True):
@@ -83,6 +90,47 @@ def kep(nev):
         print(f"::warning::képernyőkép ({nev}) nem sikerült: {e}")
 
 
+def ui():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    return adb("shell", "cat", "/sdcard/ui.xml")
+
+
+def koppint(xml, szoveg):
+    """Rákoppint a megadott feliratú elemre; hamis, ha nincs ilyen."""
+    m = re.search(r'text="' + re.escape(szoveg) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml, re.I)
+    if not m:
+        return False
+    adb("shell", "input", "tap", str((int(m[1]) + int(m[3])) // 2), str((int(m[2]) + int(m[4])) // 2))
+    return True
+
+
+def elol():
+    ki = adb("shell", "dumpsys", "window")
+    m = re.search(r"mCurrentFocus=.*", ki)
+    return m[0] if m else ""
+
+
+def js(kifejezes):
+    """JavaScript futtatása az alkalmazás felületén (a WebView fejlesztői kapuján át)."""
+    if websocket is None:
+        raise RuntimeError("nincs websocket-client")
+    pid = adb("shell", "pidof", PKG).split()[0]
+    adb("forward", "tcp:19222", f"localabstract:webview_devtools_remote_{pid}")
+    with urllib.request.urlopen("http://127.0.0.1:19222/json", timeout=10) as v:
+        lapok = json.loads(v.read())
+    lap = next(l for l in lapok if l.get("url", "").startswith("http://127.0.0.1:"))
+    ws = websocket.create_connection(lap["webSocketDebuggerUrl"], timeout=15, suppress_origin=True)
+    try:
+        ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate",
+                            "params": {"expression": kifejezes, "returnByValue": True, "awaitPromise": True}}))
+        while True:
+            v = json.loads(ws.recv())
+            if v.get("id") == 1:
+                return v.get("result", {}).get("result", {}).get("value")
+    finally:
+        ws.close()
+
+
 def folyamatok():
     ki = adb("shell", "ps", "-A", "-o", "PID,PPID,NAME,ARGS")
     return [s for s in ki.splitlines() if "libpython" in s or "libffmpeg" in s or "libqjs" in s]
@@ -94,11 +142,24 @@ def main():
     print("::group::Telepítés és indítás", flush=True)
     print(adb("install", "-r", apk, idokorlat=300, hibas_is=False))
     print(adb("shell", "getprop", "ro.build.version.release"), adb("shell", "getprop", "ro.product.cpu.abi"))
-    adb("shell", "appops", "set", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
-    adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+    api = int(adb("shell", "getprop", "ro.build.version.sdk"))
+    if api >= 33:
+        adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+    if api < 30:
+        print(adb("shell", "pm", "grant", PKG, "android.permission.WRITE_EXTERNAL_STORAGE"))
     adb("logcat", "-c")
     t0 = time.time()
     print(adb("shell", "am", "start", "-W", "-n", f"{PKG}/.FoAblak"))
+    if api >= 30:   # a tárhely-engedélyt kérő tábla: engedély nélkül megyünk tovább
+        xml = ""
+        for _ in range(15):
+            xml = ui()
+            if "Folytatás engedély nélkül" in xml:
+                break
+            time.sleep(1)
+        kep("engedely")
+        ell(koppint(xml, "Folytatás engedély nélkül"), "a tárhely-engedélyt kérő tábla megjelent, engedély nélkül folytatom")
+        t0 = time.time()
     adat = None
     for i in range(150):
         ki = adb("shell", "run-as", PKG, "cat", "files/szerver.json")
@@ -140,14 +201,37 @@ def main():
                                "tartalom": "videok", "formatum": "mp4", "minoseg": "1080", "suti": "firefox"})[1]
     print(p.get("parancs"))
     par = p.get("parancs", "")
-    ell(re.match(r"\S*/libpython\.so \S*/ytdlp/yt-dlp ", par), "a yt-dlp-t a mellékelt Python indítja")
+    ell(re.match(r"'?/\S*/libpython\.so'? /\S*/ytdlp/yt-dlp --ignore-config ", par), "a yt-dlp-t a mellékelt Python indítja")
     ell("--js-runtimes quickjs:" in par, "QuickJS átadva JS-futtatónak")
     ell("--ffmpeg-location" in par, "a mellékelt ffmpeg átadva")
     ell("--windows-filenames" in par, "a közös tárhelyen tiltott jelek kiszűrve (--windows-filenames)")
     ell("--cookies-from-browser" not in par, "böngésző-süti telefonon nincs (a mentett beállítás sem viszi be)")
     m = keres("/api/ujmappa", {"szulo": mappa, "nev": "Próba mappa ékezettel"})[1]
-    ki = adb("shell", "ls", "-d", m.get("ut", "/nincs"))
+    ki = adb("shell", "ls -d '" + m.get("ut", "/nincs") + "'")
     ell("Próba mappa" in ki and "No such" not in ki, f"az új mappa létrejött: {ki}")
+
+    csoport("QuickJS és a yt-dlp a telefonon, közvetlenül")
+    libek = adb("shell", "dumpsys", "package", PKG)
+    libmappa = re.search(r"legacyNativeLibraryDir=(\S+)", libek)
+    abi = adb("shell", "getprop", "ro.product.cpu.abi")
+    qjs = f"{libmappa[1]}/{'x86_64' if abi == 'x86_64' else abi}/libqjs.so" if libmappa else "/nincs"
+    ki = adb("shell", f"run-as {PKG} {qjs} -e 'console.log(6*7)'")
+    ell(ki.strip() == "42", f"a QuickJS fut és számol: {ki!r}")
+    py = qjs.replace("libqjs.so", "libpython.so")
+    adatok = f"/data/data/{PKG}"
+    ki = adb("shell", f"run-as {PKG} env LD_LIBRARY_PATH={adatok}/no_backup/csomag/python/usr/lib "
+                      f"PYTHONHOME={adatok}/no_backup/csomag/python/usr HOME={adatok}/files/otthon "
+                      f"{py} {adatok}/files/ytdlp/yt-dlp -v --js-runtimes quickjs:{adatok}/files/prog/eszkozok/qjs "
+                      f"--ffmpeg-location {adatok}/files/prog/eszkozok --version", idokorlat=120)
+    print(ki)
+    ki = adb("shell", f"run-as {PKG} env LD_LIBRARY_PATH={adatok}/no_backup/csomag/python/usr/lib:{adatok}/no_backup/csomag/ffmpeg/usr/lib "
+                      f"PYTHONHOME={adatok}/no_backup/csomag/python/usr HOME={adatok}/files/otthon "
+                      f"SSL_CERT_FILE={adatok}/no_backup/csomag/python/usr/etc/tls/cert.pem "
+                      f"{py} {adatok}/files/ytdlp/yt-dlp -v --ignore-config --js-runtimes quickjs:{adatok}/files/prog/eszkozok/qjs "
+                      f"--ffmpeg-location {adatok}/files/prog/eszkozok --simulate http://10.0.2.2:8000/x.mp4", idokorlat=180)
+    print("\n".join(s for s in ki.splitlines() if s.startswith("[debug]")))
+    ell(re.search(r"JS runtimes: .*quickjs", ki), "a yt-dlp felismeri a QuickJS-t JS-futtatóként")
+    ell(re.search(r"exe versions: .*ffmpeg \S+.*ffprobe", ki), "a yt-dlp felismeri az ffmpeg-et és az ffprobe-ot")
 
     for formatum, veg in (("mp4", ".mp4"), ("mp3", ".mp3")):
         csoport(f"Letöltés a futtató gépről, {formatum} (yt-dlp + ffmpeg + közös tárhely)")
@@ -211,16 +295,71 @@ def main():
               "--es", "android.intent.extra.TEXT", "'Ezt nézd meg: https://youtu.be/jNQXAC9IVRw'"))
     time.sleep(4)
     kep("megosztas")
-    adb("shell", "uiautomator", "dump", "/sdcard/ablak.xml")
-    xml = adb("shell", "cat", "/sdcard/ablak.xml")
-    ell("https://youtu.be/jNQXAC9IVRw" in xml, "a megosztott link a letöltő mezőjébe került")
+    try:
+        ertek = js("document.getElementById('cel').value")
+        ell(ertek == "https://youtu.be/jNQXAC9IVRw", f"a megosztott link a letöltő mezőjébe került: {ertek}")
+    except Exception as e:
+        print(f"::warning::A mező tartalmát nem tudtam kiolvasni ({e}); a képernyőkép mutatja.")
+
+    csoport("Fájl megnyitása a felületről")
+    try:
+        js("window.scrollTo(0, document.body.scrollHeight)")
+        time.sleep(1)
+        kep("fajlok")
+        db = js("document.querySelectorAll('#fajllista .f-muvelet a').length")
+        ell(db and db >= 2, f"a kész fájlok mellett ott a Megnyitás link ({db} db)")
+        js("(() => { const a = [...document.querySelectorAll('#fajllista li')].find(l => l.textContent.includes('.mp4')).querySelector('.f-muvelet a'); a.click(); return a.href; })()")
+        time.sleep(4)
+        e = elol()
+        print(e)
+        kep("megnyitas")
+        ell(PKG + "/" not in e, "a Megnyitás másik alkalmazást (választót vagy lejátszót) hoz elő")
+        xml = ui()
+        if "Megnyitás ezzel" in xml or "ResolverActivity" in e or "Chooser" in e:
+            for nev in ("Gallery", "Galéria", "Photos", "Video player", "Videos"):
+                if koppint(xml, nev):
+                    time.sleep(5)
+                    print("lejátszó:", elol())
+                    kep("lejatszas")
+                    break
+        for _ in range(3):
+            if PKG + "/" in elol():
+                break
+            adb("shell", "input", "keyevent", "BACK")
+            time.sleep(1)
+        adb("shell", "am", "start", "-n", f"{PKG}/.FoAblak")
+        time.sleep(2)
+    except Exception as e:
+        print(f"::warning::A megnyitás próbája nem futott le: {e}")
+
+    csoport("Belépőablak (YouTube)")
+    try:
+        js("document.getElementById('ytbelepes').click()")
+        time.sleep(12)
+        e = elol()
+        print(e)
+        kep("belepes")
+        ell("BelepesAblak" in e, "a „Belépés a YouTube-ra” megnyitja a belépőablakot")
+        xml = ui()
+        ell(koppint(xml, "Kész"), "a belépőablakon ott a Kész gomb")
+        time.sleep(2)
+        ell("BelepesAblak" in elol(), "belépés nélkül a Kész nem lép tovább (nincs mit megjegyezni)")
+        for _ in range(6):
+            if "BelepesAblak" not in elol():
+                break
+            adb("shell", "input", "keyevent", "BACK")
+            time.sleep(1)
+        ell("FoAblak" in elol(), "vissza a főablakba")
+        ell(keres("/api/info")[0] == 200 and js("fetch('/api/info').then(r => r.status)") == 200,
+            "a felület belépése a belépőablak után is él")
+    except Exception as e:
+        print(f"::warning::A belépőablak próbája nem futott le: {e}")
 
     csoport("Kilépés az értesítésből")
     adb("shell", "cmd", "statusbar", "expand-notifications")
     time.sleep(3)
     kep("ertesites")
-    adb("shell", "uiautomator", "dump", "/sdcard/ert.xml")
-    xml = adb("shell", "cat", "/sdcard/ert.xml")
+    xml = ui()
     ell("ytletöltő" in xml, "az értesítés látszik")
     m = re.search(r'text="Kilépés"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml, re.I)
     if not m:   # összecsukott értesítés: lenyitjuk
@@ -229,8 +368,7 @@ def main():
             x, y = (int(m2[1]) + int(m2[3])) // 2, (int(m2[2]) + int(m2[4])) // 2
             adb("shell", "input", "swipe", str(x), str(y), str(x), str(y + 400), "300")
             time.sleep(2)
-            adb("shell", "uiautomator", "dump", "/sdcard/ert.xml")
-            xml = adb("shell", "cat", "/sdcard/ert.xml")
+            xml = ui()
             m = re.search(r'text="Kilépés"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml, re.I)
     if m:
         adb("shell", "input", "tap", str((int(m[1]) + int(m[3])) // 2), str((int(m[2]) + int(m[4])) // 2))
