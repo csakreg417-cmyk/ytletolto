@@ -18,8 +18,8 @@ android {
         minSdk = 24
         // 34: a 35-ös cél a háttérben futó letöltést napi 6 órára korlátozná (dataSync szolgáltatás).
         targetSdk = 34
-        versionCode = 5
-        versionName = "v-005"
+        versionCode = 6
+        versionName = "v-006"
         ndk { abiFilters += abik }
     }
 

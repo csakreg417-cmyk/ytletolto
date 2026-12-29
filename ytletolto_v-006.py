@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""ytletöltő v-005 – webes kezelőfelület a yt-dlp-hez.
+"""ytletöltő v-006 – webes kezelőfelület a yt-dlp-hez.
 
 Indítás a saját gépen (megnyitja a böngészőt):
-    python ytletolto_v-005.py
+    python ytletolto_v-006.py
 
 Indítás felhőben / szerveren (jelszó kötelező):
-    YTL_JELSZO="valami-hosszu-jelszo" python ytletolto_v-005.py --host 0.0.0.0 --port 8080
+    YTL_JELSZO="valami-hosszu-jelszo" python ytletolto_v-006.py --host 0.0.0.0 --port 8080
 
 Terminálból, felület nélkül (induláskor megnézi, van-e újabb yt-dlp, és a mellé tettet frissíti):
-    python ytletolto_v-005.py @csatornanev --utolso 10 --formatum mp3
+    python ytletolto_v-006.py @csatornanev --utolso 10 --formatum mp3
 
 Csak a Python beépített moduljait használja. Kell hozzá: yt-dlp, ffmpeg (YouTube-hoz deno is).
 Felhasználói leírás: a mellette lévő OLVASSEL.txt.
@@ -21,7 +21,7 @@ azt használja a gépre telepített helyett. Linuxon és Windowson is fut.
 Androidon az alkalmazás (android/ mappa) ugyanezt a programot futtatja a mellékelt Pythonnal:
 YTL_ANDROID=1, YTL_PYTHON (ezzel indítja a yt-dlp-t), YTL_ALAP_MAPPA, YTL_STDIN_FIGYEL.
 
-Készítette: Claude (Anthropic) – 2026-12-02, v-003: 2026-12-04, v-004: 2026-12-08, v-005: 2026-12-19
+Készítette: Claude (Anthropic) – 2026-12-02, v-003: 2026-12-04, v-004: 2026-12-08, v-005: 2026-12-19, v-006: 2026-12-29
 """
 
 import argparse
@@ -46,7 +46,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
 
-VERZIO = "v-005"
+VERZIO = "v-006"
 HTML_FAJL = Path(__file__).with_suffix(".html")
 HELYI_NEVEK = {"127.0.0.1", "localhost", "::1"}
 PROG = Path(__file__).resolve().parent
@@ -103,6 +103,15 @@ class Beallitas:
         self.ellenorizve = None         # mikor néztük meg
         self.frissites_mod = self._frissites_mod()
         self._kulcstartok, self._kulcstartok_ido = None, 0.0
+        self._bongeszok, self._bongeszok_ido = None, 0.0
+
+    def bongeszok(self):
+        """Melyik böngésző sütitára van meg a gépen, percenként frissítve (Androidon nincs ilyen menü)."""
+        if self.android:
+            return {}
+        if self._bongeszok is None or time.monotonic() - self._bongeszok_ido > 60:
+            self._bongeszok, self._bongeszok_ido = bongeszo_felismeres(), time.monotonic()
+        return self._bongeszok
 
     def kulcstartok(self):
         """Böngészőnkénti kulcstartó-tipp Linuxon, percenként frissítve (a /proc átnézése nem ingyen van)."""
@@ -313,6 +322,88 @@ def kulcstarto_tippek():
     return tippek
 
 
+def sutitarak():
+    """Böngészőnként azok a helyek, ahol a yt-dlp a sütiket keresi ezen a rendszeren (üres: nem tudjuk)."""
+    haza = Path.home()
+    if sys.platform.startswith("linux"):
+        k = Path(os.environ.get("XDG_CONFIG_HOME") or haza / ".config")
+        return {
+            "firefox": (haza / ".mozilla/firefox", k / "mozilla/firefox",
+                        haza / "snap/firefox/common/.mozilla/firefox",
+                        haza / ".var/app/org.mozilla.firefox/.mozilla/firefox"),
+            "chromium": (k / "chromium",), "chrome": (k / "google-chrome",),
+            "brave": (k / "BraveSoftware/Brave-Browser",), "edge": (k / "microsoft-edge",),
+            "vivaldi": (k / "vivaldi",), "opera": (k / "opera",), "safari": (),
+        }
+    if os.name == "nt":
+        helyi = Path(os.environ.get("LOCALAPPDATA") or haza / "AppData/Local")
+        vandor = Path(os.environ.get("APPDATA") or haza / "AppData/Roaming")
+        return {
+            "firefox": (vandor / "Mozilla/Firefox/Profiles",
+                        helyi / "Packages/Mozilla.Firefox_n80bbvh6b1yt2/LocalCache/Roaming/Mozilla/Firefox/Profiles"),
+            "chromium": (helyi / "Chromium/User Data",), "chrome": (helyi / "Google/Chrome/User Data",),
+            "brave": (helyi / "BraveSoftware/Brave-Browser/User Data",),
+            "edge": (helyi / "Microsoft/Edge/User Data",), "vivaldi": (helyi / "Vivaldi/User Data",),
+            "opera": (vandor / "Opera Software/Opera Stable",), "safari": (),
+        }
+    if sys.platform == "darwin":
+        t = haza / "Library/Application Support"
+        return {
+            "firefox": (t / "Firefox/Profiles",), "chromium": (t / "Chromium",),
+            "chrome": (t / "Google/Chrome",), "brave": (t / "BraveSoftware/Brave-Browser",),
+            "edge": (t / "Microsoft Edge",), "vivaldi": (t / "Vivaldi",),
+            "opera": (t / "com.operasoftware.Opera",),
+            "safari": (haza / "Library/Cookies/Cookies.binarycookies",
+                       haza / "Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies"),
+        }
+    return {}
+
+
+def bongeszo_felismeres():
+    """Melyik böngészőnek van sütitára ezen a gépen: {böngésző: True/False}; üres, ha a rendszer ismeretlen.
+
+    Csak tájékoztat (a felület megjelöli, a terminál szól): a letöltést nem tiltja, mert egy szokatlan
+    telepítést (pl. Flatpak) nem biztos, hogy észrevesz.
+    """
+    talalt = {}
+    try:
+        tarak = sutitarak()
+    except (OSError, RuntimeError):   # pl. nincs megállapítható saját mappa
+        return talalt
+    for b, helyek in tarak.items():
+        try:
+            talalt[b] = any(van_sutiadatbazis(b, h) for h in helyek)
+        except OSError:
+            talalt[b] = False
+    return talalt
+
+
+def van_sutiadatbazis(bongeszo, hely):
+    """Maga a sütiadatbázis megvan-e: a mappa önmagában kevés, más programok is létrehozzák üresen
+    (pl. a NativeMessagingHosts almappa kedvéért), a yt-dlp pedig az adatbázist keresi benne."""
+    if bongeszo == "safari":
+        return hely.is_file()
+    if bongeszo == "firefox":
+        mintak = ("*/cookies.sqlite",)
+    else:   # Chromium-félék: profilonként, újabban a Network almappában; az Opera a gyökérben tartja
+        mintak = ("Cookies", "Network/Cookies", "*/Cookies", "*/Network/Cookies")
+    return any(next(hely.glob(m), None) is not None for m in mintak)
+
+
+def ujabb_mellette():
+    """Ha a verziók egymás mellett állnak (ytletolto_v-00N/ytletolto/), az ennél frissebbek közül a legújabb."""
+    sajat = re.fullmatch(r"v-(\d+)", VERZIO)
+    legjobb = None
+    try:
+        for f in PROG.parent.parent.glob("ytletolto_v-*/ytletolto/ytletolto_v-*.py"):
+            m = re.fullmatch(r"ytletolto_v-(\d+)\.py", f.name)
+            if sajat and m and int(m.group(1)) > max(int(sajat.group(1)), legjobb[0] if legjobb else 0):
+                legjobb = (int(m.group(1)), f.parent)
+    except OSError:
+        pass
+    return {"verzio": f"v-{legjobb[0]:03d}", "mappa": str(legjobb[1])} if legjobb else None
+
+
 def valaszt(o, kulcs, lehetosegek, alap):
     ertek = o.get(kulcs, alap)
     if ertek not in lehetosegek:
@@ -515,6 +606,9 @@ SUTI_HIBA_RE = re.compile(r"could not find \w+ cookies database|cannot decrypt|c
                           r"failed to decrypt cookie|could not copy \w+ cookie database", re.I)
 
 
+SUTI_NINCS_RE = re.compile(r"could not find (\w+) cookies database", re.I)
+
+
 class Munka:
     """Egyszerre egy letöltés fut; a felület ennek az állapotát kérdezi le."""
 
@@ -536,6 +630,7 @@ class Munka:
         self.korhatar = False   # korhatáros videó: bejelentkezés (süti) kell hozzá
         self.bot = False        # a YouTube bot-ellenőrzést kér (gyakori adatközponti címről)
         self.suti_hiba = False  # a böngésző sütijeit nem sikerült kiolvasni
+        self.suti_nincs = ""    # ennek a böngészőnek nincs sütitára a gépen (a yt-dlp szerint)
 
     def indit(self, args, cfg, lista):
         with self.zar:
@@ -563,6 +658,7 @@ class Munka:
             self.fut, self.volt, self.kod = True, True, None
             self.lista, self.leallitva, self.hibak, self.halad = lista, False, 0, {}
             self.js_hiba = self.korhatar = self.bot = self.suti_hiba = False
+            self.suti_nincs = ""
             if lista:
                 self.talalt = []
         threading.Thread(target=self._olvas, daemon=True).start()
@@ -603,6 +699,9 @@ class Munka:
                 self.bot = True
             if SUTI_HIBA_RE.search(sor):
                 self.suti_hiba = True
+                nincs = SUTI_NINCS_RE.search(sor)
+                if nincs:
+                    self.suti_nincs = nincs.group(1).lower()
             e = lista_elem(sor)
             if e:   # a választólistába kerül, a naplóban olvasható alak marad
                 if len(self.talalt) < 5000:
@@ -636,7 +735,7 @@ class Munka:
                     "hibak": self.hibak, "halad": dict(self.halad),
                     "sorok": uj, "kov": self.kov, "talalt_db": len(self.talalt),
                     "js_hiba": self.js_hiba, "korhatar": self.korhatar, "bot": self.bot,
-                    "suti_hiba": self.suti_hiba}
+                    "suti_hiba": self.suti_hiba, "suti_nincs": self.suti_nincs}
 
     def talalt_lista(self, cfg):
         with self.zar:
@@ -926,7 +1025,8 @@ def kezelo_osztaly(cfg, munka, belepesek, tarolo):
                         "korabbi": tarolo.korabbi(), "hordozhato": tarolo.hordozhato,
                         "linux": sys.platform.startswith("linux") and not cfg.android,
                         "windows": os.name == "nt", "android": cfg.android,
-                        "kulcstartok": cfg.kulcstartok()})
+                        "kulcstartok": cfg.kulcstartok(), "bongeszok": cfg.bongeszok(),
+                        "ujabb_verzio": None if cfg.android else ujabb_mellette()})
                 if u.path == "/api/talalt":
                     return self._json(munka.talalt_lista(cfg))
                 if u.path == "/api/allapot":
@@ -1102,6 +1202,9 @@ def main():
             args = parancs(o, cfg)
         except Hiba as e:
             sys.exit(f"Hiba: {e}")
+        if a.suti and not a.sutifajl and cfg.bongeszok().get(a.suti) is False:
+            vannak = ", ".join(b for b, van in cfg.bongeszok().items() if van) or "egyik ismert böngészőét sem"
+            print(f"Figyelem: a(z) {a.suti} sütijeit nem találom ezen a gépen. Amit találtam: {vannak}.")
         if not cfg.ytdlp:
             sys.exit("A yt-dlp nincs telepítve. Arch/Omarchy: sudo pacman -S yt-dlp ffmpeg")
         if not a.nincs_frissites:   # ütemezett futásnál nincs, aki a gombra kattintson: itt magától megy
@@ -1158,6 +1261,10 @@ def main():
           f"Beállítások: {tarolo.fajl}\nLeállítás: Ctrl+C")
     if not cfg.ytdlp:
         print("Figyelem: a yt-dlp nincs telepítve (sudo pacman -S yt-dlp ffmpeg).")
+    frissebb = None if cfg.android else ujabb_mellette()
+    if frissebb:
+        print(f"Figyelem: ez a {VERZIO}, de mellette újabb verzió is van: "
+              f"{frissebb['verzio']} ({frissebb['mappa']}). Azt érdemes indítani.")
     if cfg.helyi and not a.nincs_bongeszo:
         threading.Timer(0.6, webbrowser.open, [cim]).start()
     if os.environ.get("YTL_STDIN_FIGYEL"):

@@ -8,7 +8,7 @@ on:
     inputs:
       cimke:
         description: "Melyik kiadás zipjét próbálja (címke)"
-        default: "v-004"
+        default: "v-006"
         required: true
 
 jobs:

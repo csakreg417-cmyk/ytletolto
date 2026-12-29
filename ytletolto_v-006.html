@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ytletöltő</title>
-<!-- ytletöltő v-005 kezelőfelület – a ytletolto_v-005.py szolgálja ki. Claude (Anthropic), 2026-12-19 -->
+<!-- ytletöltő v-006 kezelőfelület – a ytletolto_v-006.py szolgálja ki. Claude (Anthropic), 2026-12-29 -->
 <style>
 :root {
   --lap: #E4E8F1;
@@ -254,7 +254,7 @@ a.gomb { display: inline-flex; align-items: center; justify-content: center; tex
 
   <section class="kozep" id="fajlmod" hidden>
     <h2>Előbb indítsd el a programot</h2>
-    <p>Ez a felület a Python programmal együtt működik. A terminálban futtasd: <code>python ytletolto_v-005.py</code> (Windowson elég az <code>indit.bat</code>), és magától megnyílik a böngészőben.
+    <p>Ez a felület a Python programmal együtt működik. A terminálban futtasd: <code>python ytletolto_v-006.py</code> (Windowson elég az <code>indit.bat</code>), és magától megnyílik a böngészőben.
       Részletek az <code>OLVASSEL.txt</code> fájlban.</p>
   </section>
 
@@ -566,10 +566,16 @@ a.gomb { display: inline-flex; align-items: center; justify-content: center; tex
     $('sutifajlmezo').hidden = !info.helyi;
     const tipp = (info.kulcstartok || {})[suti];
     $('kulcstarto').options[0].textContent = tipp ? 'Automatikus (felismert: ' + (KULCSNEV[tipp] || tipp) + ')' : 'Automatikus (a yt-dlp dönt)';
+    const vanBongeszo = info.bongeszok || {};
+    for (const op of $('suti').options) {
+      if (!op.dataset.nev) op.dataset.nev = op.textContent;
+      op.textContent = op.dataset.nev + (vanBongeszo[op.value] === false ? ' – nincs ezen a gépen' : '');
+    }
     let sj = '';
     if (fajl) sj = 'A sütifájlt használom, a böngésző-választás nem számít. A fájl belépési adat: ne add tovább, és ne tedd a program mellé, ha azt továbbadod.';
     else if (suti !== 'nincs') {
-      if (info.windows && chromiumFele) sj = 'Windowson a Chrome-féle böngészők sütijét a yt-dlp nem tudja kiolvasni (titkosítás). Használj Firefoxot, vagy exportálj sütifájlt egy kiegészítővel (pl. „Get cookies.txt LOCALLY”).';
+      if (vanBongeszo[suti] === false) sj = 'A(z) ' + bongeszoNev(suti) + ' sütijeit nem találom ezen a gépen. ' + talaltBongeszok() + ' Ha mégis megvan (pl. Flatpak), elindíthatod így is.';
+      else if (info.windows && chromiumFele) sj = 'Windowson a Chrome-féle böngészők sütijét a yt-dlp nem tudja kiolvasni (titkosítás). Használj Firefoxot, vagy exportálj sütifájlt egy kiegészítővel (pl. „Get cookies.txt LOCALLY”).';
       else sj = 'A böngészőben légy belépve a YouTube-ra. Külön, erre szánt Google-fiókot ajánlott használni: a YouTube a sütis letöltést a fiókhoz köti.';
     }
     $('sutijelzes').textContent = sj;
@@ -690,6 +696,7 @@ a.gomb { display: inline-flex; align-items: center; justify-content: center; tex
     }
     $('mnaplo').textContent = '';
     listaDb = 0; futott = true; szalagMutatva = false;
+    $('szalag').hidden = true;   // az előző futás figyelmeztetése ne maradjon kint az új fölött
     if (window.matchMedia('(max-width: 54rem)').matches) $('monitor').scrollIntoView({ behavior: 'smooth', block: 'start' });
     figyel();
   }
@@ -809,6 +816,7 @@ a.gomb { display: inline-flex; align-items: center; justify-content: center; tex
     $('msebesseg').textContent = s.fut && h.sebesseg ? h.sebesseg.replace('/s', '/mp') : '';
     $('mido').textContent = s.fut && h.eta && h.eta !== 'Unknown' ? 'még ' + h.eta : '';
     if (s.js_hiba && !szalagMutatva) szalag('A YouTube lecserélte a lejátszóját, és ez a yt-dlp már nem tudja feloldani a védelmét. Frissítsd a yt-dlp-t, aztán indítsd újra a letöltést.', true);
+    else if (s.suti_nincs && !szalagMutatva) szalag('A(z) ' + bongeszoNev(s.suti_nincs) + ' böngésző sütijei nincsenek ezen a gépen, ezért a belépés nem sikerült. ' + talaltBongeszok() + ' Válaszd a „Belépés böngésző-sütivel” menüben azt, amelyikben be vagy lépve a YouTube-ra, és indítsd újra.', false);
     else if (s.suti_hiba && !szalagMutatva) szalag('A böngésző sütijeit nem sikerült kiolvasni. ' + (info.windows ? 'Windowson a Chrome-féle böngészőkét a yt-dlp nem tudja megfejteni: használj Firefoxot vagy sütifájlt.' : info.linux ? 'Linuxon válaszd ki a „Kulcstartó” menüben, melyikkel titkosít a böngésző, és nézd meg, hogy beléptél-e a YouTube-ra.' : 'Nézd meg, hogy a böngésző telepítve van-e, és beléptél-e a YouTube-ra.'), false);
     else if (s.korhatar && !szalagMutatva) szalag(info.android ? 'Korhatáros videó: a YouTube csak bejelentkezve adja ki. Nyomd meg a „Belépés a YouTube-ra” gombot, lépj be, és indítsd újra.' : 'Korhatáros videó: a YouTube csak bejelentkezve adja ki. Állítsd be a „Belépés böngésző-sütivel” menüt (vagy adj meg sütifájlt), és indítsd újra.', false);
     else if (s.bot && !szalagMutatva) szalag('A YouTube bot-ellenőrzést kér. Adatközponti vagy VPN-címről gyakori, otthoni hálózatról ritka. ' + (info.android ? 'Segíthet a „Belépés a YouTube-ra”,' : 'Segíthet a böngésző-süti,') + ' vagy várj egy kicsit, és próbáld újra.', false);
@@ -872,6 +880,16 @@ a.gomb { display: inline-flex; align-items: center; justify-content: center; tex
     $('jelzok').append(li);
   }
 
+  // ── Sütik: melyik böngésző van meg a gépen (a program nézi meg, itt csak kiírjuk) ──
+  function bongeszoNev(b) {
+    const op = [...$('suti').options].find(o => o.value === b);
+    return op ? (op.dataset.nev || op.textContent).replace(/ \(.*$/, '') : b;
+  }
+  function talaltBongeszok() {
+    const vannak = Object.keys(info.bongeszok || {}).filter(b => info.bongeszok[b]).map(bongeszoNev);
+    return vannak.length ? 'Amit találtam: ' + vannak.join(', ') + '.' : 'Egyik ismert böngészőét sem találtam: használj sütifájlt.';
+  }
+
   // ── yt-dlp frissítése: a program induláskor a háttérben megnézi, van-e újabb ──
   let szalagMutatva = false;
   function ujabb(a, b) {   // "ÉÉÉÉ.HH.NN" verziók: a újabb-e b-nél
@@ -909,6 +927,7 @@ a.gomb { display: inline-flex; align-items: center; justify-content: center; tex
   async function fejlec() {
     try { info = Object.assign(info, await api('/api/info')); } catch (e) { /* marad a régi */ }
     $('jelzok').textContent = '';
+    if (info.ujabb_verzio) jelzo('Régi verzió fut (' + info.verzio + '): mellette van a ' + info.ujabb_verzio.verzio + ', azt indítsd – ' + info.ujabb_verzio.mappa, true);
     if (!info.ytdlp) jelzo('A yt-dlp hiányzik', true);
     else if (ujabb(info.ytdlp_legujabb, info.ytdlp)) jelzo('yt-dlp ' + info.ytdlp + ' → ' + info.ytdlp_legujabb + ' elérhető', false, 'frissites', { szoveg: 'Frissítés', fn: frissit });
     else jelzo('yt-dlp ' + info.ytdlp + (info.ytdlp_legujabb ? ' (friss)' : ''), false);

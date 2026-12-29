@@ -185,7 +185,7 @@ def main():
     csoport("/api/info")
     info = keres("/api/info")[1]
     print(json.dumps(info, ensure_ascii=False, indent=1))
-    ell(info.get("verzio") == "v-005", f"verzió: {info.get('verzio')}")
+    ell(info.get("verzio") == "v-006", f"verzió: {info.get('verzio')}")
     ell(info.get("android") is True and info.get("linux") is False, "Android-mód")
     ell(bool(info.get("ytdlp")), f"a yt-dlp fut a mellékelt Pythonnal, verziója: {info.get('ytdlp')}")
     ell(info.get("ffmpeg") is True, "ffmpeg megtalálva")
